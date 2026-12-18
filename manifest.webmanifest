@@ -1,13 +1,13 @@
 {
   "name": "100K Club — Push-up Tracker",
   "short_name": "100K Club",
-  "description": "Track your crew's race to 100,000 push-ups each by the end of 2027.",
+  "description": "Track your crew's progress to 100,000 push-ups each by the end of 2027.",
   "start_url": "./#/today",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f7f5ff",
-  "theme_color": "#f7f5ff",
+  "background_color": "#f4f4f1",
+  "theme_color": "#f4f4f1",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

@@ -17,5 +17,6 @@ export const CONFIG = {
   GOAL: 100000, // push-ups per person
   START: '2027-01-01', // official kick-off (reps logged before this still count)
   END: '2027-12-31', // deadline
+  MILESTONES: [10000, 50000, 100000], // celebrated for the whole crew when someone crosses one
   CREW_NAME: '100K Club',
 };

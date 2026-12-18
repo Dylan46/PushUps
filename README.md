@@ -1,47 +1,50 @@
-# 💪 100K Club
+# 100K Club
 
-A mobile-first web app where you and your crew track the race to **100,000 push-ups each by 31 Dec 2027**.
+A mobile-first web app where you and your friends track progress to **100,000 push-ups each by 31 December 2027**.
 
-- **Two-tap logging.** Open the app, tap an amount, tap **Log**. It remembers your usual set size. You can also log to Yesterday or any past day you forgot.
-- **Fix mistakes easily.** Tap any set to change the number or the day, or to delete it. Every change has **Undo**.
-- **See where you stand.** A daily target ring shows what you need today, and the app tracks your total, ahead/behind pace, a finish forecast, and your streak.
-- **Game layer.** 20 levels (Rookie → Final Boss → 100K Legend), 21 badges, confetti, XP bar.
-- **Crew.** Live leaderboard for Today, Week, Month and All-time, with status for each person (🎯 target hit · ⏳ not yet · 😴 missed yesterday · 👻 AWOL), a slacker alert, and a **Nudge** button that shares a message to your group chat.
-- **History.** Activity heatmap plus a day-by-day list. Tap any day to add, fix or delete sets.
-- **Installable and works offline.** Add it to your home screen. Sets logged without signal are saved on the phone and sync when you're back online.
+- **Fast logging.** Open the app, pick an amount and tap **Log**. It remembers your usual set size. You can also log for yesterday or any earlier day.
+- **Easy corrections.** Tap any set to change the number or the day, or to delete it. Logging, editing and deleting all have an **Undo** button.
+- **Progress at a glance.** See today's target, your total, how far ahead of or behind pace you are, your streak, and a forecast finish date.
+- **Milestones.** When anyone passes 10,000, 50,000 or 100,000, they get a full-screen celebration. Everyone else sees it the next time they open the app, or straight away if it's open. When the whole crew has passed a milestone, there's a crew celebration too. Milestones aren't shown in the app until someone reaches them.
+- **Achievements.** Four ladders (best day, streak, on-pace days, sets in a day). A short notice appears when you unlock one.
+- **Crew.** Leaderboard for today, this week, this month and all time. Each person shows as logged today, not yet, missed yesterday, or absent for N days. A **Gone quiet** notice lists anyone absent two or more days, with a **Nudge** button that shares a message to your group chat.
+- **History.** Activity heatmap and a day-by-day list. Tap any day to add, fix or delete sets.
+- **Installable and works offline.** Sets logged without signal are saved on the phone and sync when you're back online.
 
-No build step: it's plain HTML, CSS and JS modules. Hosting is free on GitHub Pages and the database is free on Supabase.
+No build step: it's plain HTML, CSS and JavaScript. Hosting is free on GitHub Pages and the database is free on Supabase.
 
 ---
 
 ## 1. Try it locally
 
 ```bash
-python -m http.server 8000
-# open http://localhost:8000/?demo   ← loads a fake crew to play with
+python serve.py
+# open http://localhost:8000/?demo   (loads a fake crew to try out)
 ```
 
-Without Supabase configured, the app runs in **solo demo mode** and saves data in that browser only.
+`serve.py` is a small wrapper around Python's built-in server. Unlike `python -m http.server`, it doesn't log a 404 each time Chrome DevTools checks for `/.well-known/appspecific/com.chrome.devtools.json`, and it turns off caching so your edits show up on refresh.
 
-## 2. Set up the shared database (free, ~5 min)
+Without Supabase configured, the app runs in **demo mode** and keeps data in that browser only.
+
+## 2. Set up the shared database (free, about 5 minutes)
 
 1. Create a free account at [supabase.com](https://supabase.com) and click **New project**.
-2. Open **SQL Editor**, paste the contents of [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
+2. Open **SQL Editor**, paste in [`supabase/schema.sql`](supabase/schema.sql) and click **Run**.
 3. In **Project Settings → API** (or **Connect**), copy the **Project URL** and the **anon / publishable key**.
 4. Paste both into [`js/config.js`](js/config.js):
 
    ```js
    SUPABASE_URL: 'https://xxxx.supabase.co',
-   SUPABASE_ANON_KEY: 'eyJ…' // or sb_publishable_…
+   SUPABASE_ANON_KEY: 'eyJ…', // or sb_publishable_…
    ```
 
-The anon key is meant to be public. Access is controlled by the row-level security rules in `schema.sql`.
+The anon key is designed to be public. The row-level security rules in `schema.sql` control what it can do.
 
-> **Note:** free Supabase projects pause after about a week with no activity. If you're logging daily, this won't happen.
+Free Supabase projects pause after about a week with no activity. Daily logging keeps yours awake.
 
 ## 3. Host it on GitHub Pages (free)
 
-1. Create an empty repo on GitHub, e.g. `pushups` (don't add a README).
+1. Create an empty repository on GitHub, for example `pushups`.
 2. Push this folder:
 
    ```bash
@@ -49,15 +52,15 @@ The anon key is meant to be public. Access is controlled by the row-level securi
    git push -u origin main
    ```
 
-3. On GitHub, go to **Settings → Pages → Build and deployment**, set **Source** to *Deploy from a branch*, choose **Branch: `main` / root**, and click **Save**.
-4. After about a minute the app is live at `https://<your-username>.github.io/pushups/`. Send that link to the crew.
+3. On GitHub, open **Settings → Pages**. Set the source to **Deploy from a branch**, choose `main` and `/ (root)`, then click **Save**.
+4. About a minute later the app is live at `https://<your-username>.github.io/pushups/`. Share that link with your friends.
 
-## 4. Everyone: install it
+## 4. Install it on your phone
 
-- **iPhone (Safari):** Share → **Add to Home Screen**
-- **Android (Chrome):** ⋮ menu → **Add to Home screen** / **Install app**
+- **iPhone (Safari):** tap Share, then **Add to Home Screen**.
+- **Android (Chrome):** open the menu and tap **Add to Home screen** or **Install app**.
 
-The first time each person opens it, they create a player (name, emoji, colour). After that, the phone remembers who they are.
+The first time each person opens the app, they create a player with a name and a colour. After that the phone remembers them.
 
 ---
 
@@ -68,27 +71,30 @@ Edit [`js/config.js`](js/config.js):
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `GOAL` | `100000` | Push-ups per person |
-| `START` | `2027-01-01` | Pace tracking starts here. Reps logged earlier still count and put you ahead. |
+| `START` | `2027-01-01` | Pace is measured from this date. Push-ups logged earlier still count. |
 | `END` | `2027-12-31` | Deadline |
+| `MILESTONES` | `10000, 50000, 100000` | Totals that trigger a celebration |
 
 ## Good to know
 
-- **There's no login.** Anyone with the link can log, and the app trusts each person to only edit their own sets (the UI only lets you edit yours). That's fine for a group of mates. If you ever need to fix something by hand, use the Supabase **Table Editor**.
-- **Removing a player:** delete their row in the Supabase Table Editor (`players`). Their sets are deleted with it.
-- **Backups:** **Me → Export my sets (CSV)**, or export the tables from Supabase.
-- **Days** use each phone's local date, so a set logged at 11:58pm counts for that day.
+- **There's no login.** Anyone with the link can log, and the app only lets you edit your own sets. That's fine for a group of friends, but don't post the link publicly.
+- **Celebrations** are tracked on each device. A milestone reached in the last 30 days shows once on every phone. Someone who joins later won't see a backlog of old ones.
+- **Removing a player:** delete their row from the `players` table in Supabase's Table Editor. Their sets are deleted with it.
+- **Backups:** use **Profile → Export my sets (CSV)**, or export the tables from Supabase.
+- **Days** follow each phone's local date, so a set logged at 11:58pm counts for that day.
 
 ## Project layout
 
 ```
-index.html            app shell + tab bar
-css/styles.css        all styling
-js/app.js             views, logging/editing, routing
-js/stats.js           totals, streaks, pace, levels, badges
-js/store.js           Supabase + local storage backends, offline outbox
-js/dates.js           local-date helpers
-js/fx.js              confetti, floating +XP, haptics
-js/config.js          ← your settings
+index.html            app shell and tab bar
+css/styles.css        styling
+js/app.js             screens, logging and editing, celebrations, routing
+js/stats.js           totals, streaks, pace, milestones, achievements
+js/store.js           Supabase and local-storage data, offline queue
+js/dates.js           date helpers
+js/fx.js              confetti, the "+25" animation, haptics
+js/config.js          your settings
 sw.js                 offline caching
-supabase/schema.sql   database tables and policies
+serve.py              local dev server
+supabase/schema.sql   database tables and access rules
 ```

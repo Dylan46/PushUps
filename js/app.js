@@ -1,15 +1,19 @@
 import { CONFIG } from './config.js';
 import { createStore, applyOps } from './store.js';
 import { toKey, todayKey, addDays, diffDays, weekStart, fmtShort, fmtLong, fmtDate, fmtMonth, fmtTime, relDay } from './dates.js';
-import { GOAL, TOTAL_DAYS, DAILY_PACE, PACE_REPS, BADGES, challengePhase, levelFor, playerStats } from './stats.js';
+import {
+  GOAL, MILESTONES, TOTAL_DAYS, DAILY_PACE, PACE_REPS, ACHIEVEMENTS, ACHIEVEMENT_COUNT,
+  challengePhase, playerStats, unlockedAchievements,
+} from './stats.js';
 import { confetti, floatText, haptic } from './fx.js';
 
 const LS_ME = 'pu.me';
 const LS_LAST = 'pu.lastSet';
+const LS_SEEN = 'pu.seen.v1';
 const MAX_SET = 2000;
+const CELEBRATE_WITHIN_DAYS = 30; // show milestones reached in the last month that this device hasn't seen
 const QUICK = [10, 15, 20, 25, 30, 50];
-const AVATARS = ['💪', '🦍', '🐻', '🦁', '🐯', '🐺', '🦊', '🐸', '🐼', '🦖', '🐙', '🦅', '🔥', '⚡', '🚀', '👾', '🤖', '🥷', '🐐', '🦈'];
-const COLORS = ['#FF5A36', '#FF2E7E', '#B43CFF', '#7357FF', '#3BA7FF', '#12C79A', '#FFB020', '#151827'];
+const COLORS = ['#FF4F1A', '#2563EB', '#16A34A', '#7C3AED', '#E11D48', '#0891B2', '#CA8A04', '#111111'];
 
 const clampReps = (v) => Math.max(1, Math.min(MAX_SET, Math.round(v) || 1));
 
@@ -34,6 +38,8 @@ const tabbar = document.getElementById('tabbar');
 const fab = document.getElementById('fab');
 const sheetRoot = document.getElementById('sheet-root');
 const toastRoot = document.getElementById('toast-root');
+const bannerRoot = document.getElementById('banner-root');
+const celebrateRoot = document.getElementById('celebrate');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ── helpers ────────────────────────────────────────────────
@@ -52,6 +58,14 @@ const playerById = (id) => state.players.find((p) => p.id === id) || null;
 const byNewest = (a, b) => (a.created_at < b.created_at ? 1 : -1);
 const byOldest = (a, b) => (a.created_at < b.created_at ? -1 : 1);
 const plural = (v, word) => `${n(v)} ${word}${v === 1 ? '' : 's'}`;
+const signed = (v) => `${v >= 0 ? '+' : '−'}${n(Math.abs(v))}`;
+
+const ICON = {
+  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+};
 
 let statsCache = null;
 function allStats() {
@@ -66,31 +80,44 @@ const invalidate = () => (statsCache = null);
 
 function greeting() {
   const h = new Date().getHours();
-  if (h < 5) return 'Up late,';
-  if (h < 12) return 'Good morning,';
-  if (h < 17) return 'Good afternoon,';
-  return 'Good evening,';
+  if (h < 5) return 'Up late';
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
 }
 
 function status(s) {
-  if (s.lastDay === null) return { cls: 'idle', icon: '🥚', label: 'Yet to start', short: 'New' };
-  if (s.dailyGoal > 0 && s.todayReps >= s.dailyGoal) return { cls: 'done', icon: '🎯', label: 'Daily target hit', short: 'Target hit' };
-  if (s.todayReps > 0) return { cls: 'active', icon: '✅', label: 'Logged today', short: 'On it' };
-  if (s.missed === 0) return { cls: 'pending', icon: '⏳', label: 'Not logged yet today', short: 'Not yet' };
-  if (s.missed === 1) return { cls: 'warn', icon: '😴', label: 'Missed yesterday', short: 'Missed 1d' };
-  return { cls: 'awol', icon: '👻', label: `AWOL · ${s.missed} days missed`, short: `AWOL ${s.missed}d` };
+  if (s.lastDay === null) return { cls: 'idle', label: 'Not started' };
+  if (s.dailyGoal > 0 && s.todayReps >= s.dailyGoal) return { cls: 'done', label: 'Target hit' };
+  if (s.todayReps > 0) return { cls: 'active', label: 'Logged today' };
+  if (s.missed === 0) return { cls: 'pending', label: 'Not yet today' };
+  if (s.missed === 1) return { cls: 'warn', label: 'Missed yesterday' };
+  return { cls: 'absent', label: `Absent ${s.missed} days` };
 }
+const statusHTML = (s) => {
+  const st = status(s);
+  return `<span class="status st-${st.cls}"><i aria-hidden="true"></i>${st.label}</span>`;
+};
 
 function phaseLabel(ph) {
-  if (ph.phase === 'pre') return `Pre-season · ${plural(ph.daysToStart, 'day')} to kick-off`;
-  if (ph.phase === 'over') return 'Season complete';
+  if (ph.phase === 'pre') return `Starts in ${plural(ph.daysToStart, 'day')}`;
+  if (ph.phase === 'over') return 'Challenge complete';
   return `Day ${ph.dayNum} of ${TOTAL_DAYS}`;
 }
 
-const avatar = (p, size = '') =>
-  `<span class="avatar ${size}" style="--c:${esc(p.color)}" aria-hidden="true">${esc(p.avatar)}</span>`;
+const initials = (name) =>
+  String(name || '?')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => [...w][0] || '')
+    .join('')
+    .toUpperCase();
 
-function ring(value, key, size = 150, stroke = 14) {
+const avatar = (p, size = '') =>
+  `<span class="avatar ${size}" style="--c:${esc(p.color)}" aria-hidden="true">${esc(initials(p.name))}</span>`;
+
+function ring(value, key, size = 140, stroke = 12) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const off = c * (1 - Math.max(0, Math.min(1, value)));
@@ -111,7 +138,6 @@ function renderToday() {
   const t = todayKey();
   const yest = addDays(t, -1);
   const ph = challengePhase(t);
-  const lv = levelFor(s.total);
   const logDay = state.logDay && state.logDay <= t ? state.logDay : t;
   const custom = logDay !== t && logDay !== yest;
   const sets = state.entries.filter((e) => e.player_id === m.id && e.day === logDay).sort(byNewest);
@@ -119,36 +145,36 @@ function renderToday() {
   const goal = s.dailyGoal;
   const hit = goal > 0 && s.todayReps >= goal;
   const msg =
-    s.total >= GOAL ? '👑 100K done. Absolute legend.'
-    : hit ? `🎯 Target smashed${s.todayReps > goal ? ` · +${n(s.todayReps - goal)} banked` : ''}`
-    : s.todayReps ? `${n(goal - s.todayReps)} more today keeps you on pace`
-    : `${n(goal)} today keeps you on track for 100K`;
+    s.total >= GOAL ? 'All 100,000 done.'
+    : hit ? `Daily target reached${s.todayReps > goal ? `, plus ${n(s.todayReps - goal)} extra` : ''}.`
+    : s.todayReps ? `${n(goal - s.todayReps)} more today to stay on pace.`
+    : `${n(goal)} today keeps you on pace for 100,000.`;
 
   return `
   <header class="topbar">
-    <a href="#/me" class="me-chip">${avatar(m)}<span><small>${greeting()}</small><strong>${esc(m.name)}</strong></span></a>
-    <a href="#/me" class="lvl-chip" aria-label="Level ${lv.level}, ${esc(lv.rank)}"><b>Lv ${lv.level}</b>${esc(lv.rank)}</a>
+    <div><p class="eyebrow">${greeting()}</p><h1 class="title">${esc(m.name)}</h1></div>
+    <a href="#/me" class="topbar-av" aria-label="Your profile">${avatar(m)}</a>
   </header>
 
-  <section class="hero card-grad" aria-label="Today's progress">
-    <div class="hero-top">
-      <span class="pill pill-glass">${phaseLabel(ph)}</span>
-      <span class="pill pill-glass" title="Current streak">🔥 ${plural(s.streak, 'day')}</span>
-    </div>
-    <div class="hero-main">
+  <section class="hero" aria-label="Today's progress">
+    <div class="hero-head"><span>${fmtLong(t)}</span><span>${phaseLabel(ph)}</span></div>
+    <div class="hero-body">
       <div class="ring-wrap">
         ${ring(goal ? s.todayReps / goal : 1, 'today')}
-        <div class="ring-center"><strong data-count="${s.todayReps}" data-key="today">${n(s.todayReps)}</strong><span>of ${n(goal)} today</span></div>
+        <div class="ring-center"><strong class="num" data-count="${s.todayReps}" data-key="today">${n(s.todayReps)}</strong><span>of ${n(goal)} today</span></div>
       </div>
-      <div class="hero-stats">
-        <div><small>Total</small><strong data-count="${s.total}" data-key="total">${n(s.total)}</strong><em>${pct(s.total, GOAL).toFixed(1)}% of 100K</em></div>
-        <div><small>${s.ahead >= 0 ? 'Ahead of pace' : 'Behind pace'}</small><strong>${s.ahead >= 0 ? '+' : '−'}${n(Math.abs(s.ahead))}</strong></div>
-      </div>
+      <dl class="hero-stats">
+        <div><dt>Total</dt><dd class="num" data-count="${s.total}" data-key="total">${n(s.total)}</dd></div>
+        ${s.phase === 'pre'
+          ? `<div><dt>Remaining</dt><dd class="num">${n(s.remaining)}</dd></div>`
+          : `<div><dt>${s.ahead >= 0 ? 'Ahead of pace' : 'Behind pace'}</dt><dd class="num ${s.ahead >= 0 ? 'pos' : 'neg'}">${signed(s.ahead)}</dd></div>`}
+        <div><dt>Streak</dt><dd class="num">${n(s.streak)}<small>${s.streak === 1 ? 'day' : 'days'}</small></dd></div>
+      </dl>
     </div>
     <p class="hero-msg">${msg}</p>
-    <div class="xp">
-      <div class="xp-head"><span>${lv.max ? 'MAX LEVEL' : `Lv ${lv.level} → ${lv.level + 1} · ${esc(lv.next)}`}</span><span>${n(lv.into)} / ${n(lv.size)} XP</span></div>
-      ${bar(lv.pct * 100, 'xp', 'xp-bar')}
+    <div class="hero-goal">
+      <div class="hero-goal-head"><span>Progress to ${n(GOAL)}</span><span class="num">${pct(s.total, GOAL).toFixed(1)}%</span></div>
+      ${bar(pct(s.total, GOAL), 'goal', 'on-dark')}
     </div>
   </section>
 
@@ -158,40 +184,40 @@ function renderToday() {
       <div class="seg" role="group" aria-label="Which day">
         <button type="button" data-action="set-day" data-day="${t}" class="${logDay === t ? 'on' : ''}" aria-pressed="${logDay === t}">Today</button>
         <button type="button" data-action="set-day" data-day="${yest}" class="${logDay === yest ? 'on' : ''}" aria-pressed="${logDay === yest}">Yesterday</button>
-        <label class="seg-date ${custom ? 'on' : ''}"><span>${custom ? fmtShort(logDay) : '📅'}</span>
+        <label class="seg-date ${custom ? 'on' : ''}">${custom ? `<span>${fmtShort(logDay)}</span>` : ICON.calendar}
           <input type="date" id="log-date" max="${t}" value="${logDay}" aria-label="Pick another day"></label>
       </div>
     </div>
     <div class="stepper">
       <button type="button" class="step" data-action="step" data-delta="-1" aria-label="One fewer">−</button>
-      <input id="log-amount" class="amount" type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="${MAX_SET}" value="${state.pending}" aria-label="Push-ups in this set" enterkeyhint="done">
+      <input id="log-amount" class="amount num" type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="${MAX_SET}" value="${state.pending}" aria-label="Push-ups in this set" enterkeyhint="done">
       <button type="button" class="step" data-action="step" data-delta="1" aria-label="One more">+</button>
     </div>
     <div class="chips" role="group" aria-label="Quick amounts">
-      ${QUICK.map((v) => `<button type="button" class="chip ${v === state.pending ? 'on' : ''}" data-action="set-pending" data-value="${v}">${v}</button>`).join('')}
+      ${QUICK.map((v) => `<button type="button" class="chip num ${v === state.pending ? 'on' : ''}" data-action="set-pending" data-value="${v}">${v}</button>`).join('')}
     </div>
     <button type="button" class="btn-primary btn-xl" data-action="log" id="log-btn">
-      Log <span id="log-btn-n">${n(state.pending)}</span> push-ups${logDay !== t ? ` · ${logDay === yest ? 'yesterday' : fmtShort(logDay)}` : ''}
+      Log <span id="log-btn-n" class="num">${n(state.pending)}</span> push-ups${logDay !== t ? ` for ${logDay === yest ? 'yesterday' : fmtShort(logDay)}` : ''}
     </button>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h3>${logDay === t ? "Today's sets" : `Sets · ${fmtShort(logDay)}`}</h3>
-      <span class="muted">${n(dayTotal)} total</span>
+      <h3>${logDay === t ? "Today's sets" : `Sets on ${fmtShort(logDay)}`}</h3>
+      <span class="muted num">${n(dayTotal)} total</span>
     </div>
     ${sets.length
-      ? `<ul class="sets">${sets.map((e) => setRow(e, true)).join('')}</ul><p class="fine center">Tap a set to fix or delete it.</p>`
-      : `<div class="empty">No sets ${logDay === t ? 'yet today' : 'on this day'}. Drop and give me ${n(state.pending)}! 🫡</div>`}
+      ? `<ul class="sets">${sets.map((e) => setRow(e, true)).join('')}</ul>`
+      : `<p class="empty">No sets ${logDay === t ? 'yet today' : 'on this day'}.</p>`}
   </section>
 
   ${crewStrip()}`;
 }
 
 function setRow(e, editable) {
-  const inner = `<span class="set-reps">${n(e.reps)}</span><span class="set-meta">push-ups<small>${fmtTime(e.created_at)}</small></span>`;
+  const inner = `<span class="set-reps num">${n(e.reps)}</span><span class="set-meta">push-ups</span><span class="set-time">${fmtTime(e.created_at)}</span>`;
   return editable
-    ? `<li><button type="button" class="set-row" data-action="edit-entry" data-id="${e.id}" aria-label="Edit set of ${e.reps}">${inner}<span class="set-edit" aria-hidden="true">✎</span></button></li>`
+    ? `<li><button type="button" class="set-row" data-action="edit-entry" data-id="${e.id}" aria-label="Edit set of ${e.reps}">${inner}<span class="set-edit">Edit</span></button></li>`
     : `<li><div class="set-row">${inner}</div></li>`;
 }
 
@@ -199,22 +225,17 @@ function crewStrip() {
   const others = state.players.filter((p) => p.id !== state.meId);
   if (!others.length) {
     return `<section class="card invite">
-      <div class="invite-art" aria-hidden="true">🤝</div>
-      <div><h3>Bring your crew</h3><p class="muted">Push-ups are better with a bit of peer pressure. Share the link so friends can join.</p></div>
-      <button type="button" class="btn-soft" data-action="invite">Invite</button>
+      <div><h3>Bring your crew</h3><p class="muted">Share the link so friends can join and you can see each other's progress.</p></div>
+      <button type="button" class="btn-secondary" data-action="invite">Invite</button>
     </section>`;
   }
   const st = allStats();
   const items = others.map((p) => ({ p, s: st.get(p.id) })).sort((a, b) => b.s.todayReps - a.s.todayReps);
   return `<section class="card">
-    <div class="card-head"><h3>Crew today</h3><a class="link" href="#/crew">Leaderboard →</a></div>
+    <div class="card-head"><h3>Crew today</h3><a class="link" href="#/crew">Leaderboard</a></div>
     <div class="strip">${items
-      .map(({ p, s }) => {
-        const so = status(s);
-        return `<a class="strip-item" href="#/player/${p.id}">
-          <span class="strip-av">${avatar(p)}<span class="dot dot-${so.cls}"></span></span>
-          <b>${esc(p.name)}</b><strong>${n(s.todayReps)}</strong><small class="st-${so.cls}">${so.icon} ${so.short}</small></a>`;
-      })
+      .map(({ p, s }) => `<a class="strip-item" href="#/player/${p.id}">
+          ${avatar(p)}<b>${esc(p.name)}</b><strong class="num">${n(s.todayReps)}</strong>${statusHTML(s)}</a>`)
       .join('')}</div>
   </section>`;
 }
@@ -228,48 +249,43 @@ function renderCrew() {
   const crewGoal = GOAL * rows.length;
   const crewToday = rows.reduce((a, r) => a + r.s.todayReps, 0);
   const active = rows.filter((r) => r.s.todayReps > 0).length;
-  const slackers = rows.filter((r) => (r.s.missed ?? 0) >= 2);
-  const periods = [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['all', 'All-time']];
+  const absent = rows.filter((r) => (r.s.missed ?? 0) >= 2);
+  const periods = [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['all', 'All time']];
   const unit = { today: 'today', week: 'this week', month: 'this month', all: 'total' }[P];
 
   return `
-  <header class="page-head"><h1>The Crew</h1><p>${plural(rows.length, 'player')} · 100K each by ${fmtDate(CONFIG.END)}</p></header>
+  <header class="page-head"><h1>Crew</h1><p>${plural(rows.length, 'player')}. ${n(GOAL)} each by ${fmtDate(CONFIG.END)}.</p></header>
 
-  <section class="hero card-grad violet">
-    <div class="hero-top"><span class="pill pill-glass">Crew total</span><span class="pill pill-glass">${active}/${rows.length} active today</span></div>
-    <div class="big-num" data-count="${crewTotal}" data-key="crew">${n(crewTotal)}</div>
-    <p class="sub">of ${n(crewGoal)} combined · <b>${n(crewToday)}</b> today</p>
-    ${bar(pct(crewTotal, crewGoal), 'crew', 'xp-bar')}
+  <section class="hero">
+    <div class="hero-head"><span>Crew total</span><span>${active} of ${rows.length} active today</span></div>
+    <div class="big-num num" data-count="${crewTotal}" data-key="crew">${n(crewTotal)}</div>
+    <p class="hero-msg">of ${n(crewGoal)} combined, ${n(crewToday)} today</p>
+    ${bar(pct(crewTotal, crewGoal), 'crew', 'on-dark')}
   </section>
 
-  ${slackers.length ? `<section class="card alert">
-      <div class="alert-icon" aria-hidden="true">👻</div>
-      <div><b>Slacker alert</b><p>${slackers.map((r) => `<b>${esc(r.p.name)}</b> hasn't logged in ${r.s.missed} days`).join(' · ')}</p></div>
-      <button type="button" class="btn-soft" data-action="nudge">Nudge</button>
+  ${absent.length ? `<section class="card notice">
+      <div><b>Gone quiet</b><p>${absent.map((r) => `${esc(r.p.name)} hasn't logged in ${r.s.missed} days`).join('. ')}.</p></div>
+      <button type="button" class="btn-secondary" data-action="nudge">Nudge</button>
     </section>` : ''}
 
   <div class="seg seg-wide" role="group" aria-label="Leaderboard period">
     ${periods.map(([k, l]) => `<button type="button" data-action="crew-period" data-period="${k}" class="${P === k ? 'on' : ''}" aria-pressed="${P === k}">${l}</button>`).join('')}
   </div>
 
-  <ol class="leaderboard">
-    ${rows.map(({ p, s }, i) => {
-      const so = status(s);
-      const lv = levelFor(s.total);
-      return `<li><a class="lb-row ${p.id === state.meId ? 'is-me' : ''}" href="#/player/${p.id}">
-        <span class="rank">${i < 3 && val(s) > 0 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span>
+  <ol class="card leaderboard">
+    ${rows.map(({ p, s }, i) => `<li><a class="lb-row ${p.id === state.meId ? 'is-me' : ''}" href="#/player/${p.id}">
+        <span class="rank num ${i === 0 && val(s) > 0 ? 'first' : ''}">${i + 1}</span>
         ${avatar(p)}
         <span class="lb-main">
-          <span class="lb-name">${esc(p.name)}${p.id === state.meId ? ' <em>you</em>' : ''}</span>
-          <span class="lb-tags"><span class="tag">Lv ${lv.level}</span>${s.streak >= 2 ? `<span class="tag tag-fire">🔥 ${s.streak}</span>` : ''}<span class="tag st-${so.cls}">${so.icon} ${so.short}</span></span>
-          <span class="mini-bar"><i style="width:${pct(s.total, GOAL)}%;background:${esc(p.color)}"></i></span>
+          <span class="lb-name">${esc(p.name)}${p.id === state.meId ? '<em>You</em>' : ''}</span>
+          <span class="lb-sub">${statusHTML(s)}${s.streak >= 2 ? `<span class="lb-streak">${s.streak}-day streak</span>` : ''}</span>
+          <span class="mini-bar"><i style="width:${pct(s.total, GOAL)}%"></i></span>
         </span>
-        <span class="lb-val"><strong>${n(val(s))}</strong><small>${unit}</small></span>
-      </a></li>`;
-    }).join('')}
+        <span class="lb-val"><strong class="num">${n(val(s))}</strong><small>${unit}</small></span>
+      </a></li>`).join('')}
   </ol>
-  <p class="fine center">Bars show progress to 100K. Tap anyone to see their stats.</p>
-  <button type="button" class="btn-soft wide" data-action="invite">📣 Invite more friends</button>`;
+  <p class="fine center">Bars show progress to ${n(GOAL)}.</p>
+  <button type="button" class="btn-secondary wide" data-action="invite">Invite more friends</button>`;
 }
 
 function heatmap(pid, weeks = 18) {
@@ -312,34 +328,68 @@ function renderHistory() {
   const totalSets = [...s.setsByDay.values()].reduce((a, b) => a + b, 0);
 
   return `
-  <header class="page-head"><h1>History</h1><p>Tap any day to add a forgotten set, fix a typo, or delete.</p></header>
+  <header class="page-head"><h1>History</h1><p>Tap a day to add a missed set, fix a typo or delete one.</p></header>
 
   <section class="stat-grid three">
-    <div class="stat"><small>Active days</small><strong>${n(activeDays)}</strong></div>
-    <div class="stat"><small>Sets</small><strong>${n(totalSets)}</strong></div>
-    <div class="stat"><small>Avg / day</small><strong>${n(activeDays ? s.total / activeDays : 0)}</strong></div>
+    <div class="stat"><small>Active days</small><strong class="num">${n(activeDays)}</strong></div>
+    <div class="stat"><small>Sets</small><strong class="num">${n(totalSets)}</strong></div>
+    <div class="stat"><small>Avg per day</small><strong class="num">${n(activeDays ? s.total / activeDays : 0)}</strong></div>
   </section>
 
   <section class="card">
-    <div class="card-head"><h3>Activity</h3><span class="muted">${PACE_REPS}/day = on pace</span></div>
+    <div class="card-head"><h3>Activity</h3><span class="muted">${PACE_REPS} a day is on pace</span></div>
     ${heatmap(m.id)}
   </section>
 
   <section class="card">
-    <div class="card-head"><h3>Day by day</h3><span class="muted">${plural(s.longest, 'day')} best streak</span></div>
+    <div class="card-head"><h3>Day by day</h3><span class="muted">Best streak ${plural(s.longest, 'day')}</span></div>
     <ul class="days">
       ${days.map((k) => {
         const v = s.byDay.get(k) || 0;
         const sets = s.setsByDay.get(k) || 0;
-        return `<li><button type="button" class="day-row ${v ? '' : k === t ? 'empty-day' : 'missed'}" data-action="open-day" data-day="${k}" data-pid="${m.id}">
-          <span class="day-date"><b>${relDay(k, t)}</b><small>${[diffDays(k, t) < 7 ? fmtShort(k) : '', sets ? plural(sets, 'set') : ''].filter(Boolean).join(' · ')}</small></span>
+        const sub = [diffDays(k, t) < 7 ? fmtShort(k) : '', sets ? plural(sets, 'set') : ''].filter(Boolean).join(' · ');
+        return `<li><button type="button" class="day-row" data-action="open-day" data-day="${k}" data-pid="${m.id}">
+          <span class="day-date"><b>${relDay(k, t)}</b><small>${sub}</small></span>
           <span class="day-bar"><i style="width:${pct(v, DAILY_PACE)}%" class="${v >= DAILY_PACE ? 'hit' : ''}"></i></span>
-          <span class="day-val">${v ? n(v) : k === t ? '—' : '<em>Missed</em>'}</span>
-          <span class="chev" aria-hidden="true">›</span>
+          <span class="day-val num">${v ? n(v) : k === t ? '–' : '<em>Missed</em>'}</span>
+          <span class="chev">${ICON.chevron}</span>
         </button></li>`;
       }).join('')}
     </ul>
-    ${more ? '<button type="button" class="btn-soft wide" data-action="more-history">Show older days</button>' : ''}
+    ${more ? '<button type="button" class="btn-secondary wide" data-action="more-history">Show older days</button>' : ''}
+  </section>`;
+}
+
+function achievementsCard(s) {
+  const got = unlockedAchievements(s).length;
+  return `<section class="card">
+    <div class="card-head"><h3>Achievements</h3><span class="muted">${got} of ${ACHIEVEMENT_COUNT}</span></div>
+    <div class="ach">
+      ${ACHIEVEMENTS.map((a) => {
+        const v = a.value(s);
+        const next = a.steps.find((x) => v < x);
+        return `<div class="ach-row">
+          <div class="ach-label"><b>${a.title}</b><small>${a.unit}${v ? ` · best ${n(v)}` : ''}</small></div>
+          <div class="ach-steps">${a.steps.map((x) => {
+            if (v >= x) return `<span class="ach-step on num" title="Unlocked">${n(x)}</span>`;
+            if (x === next) return `<span class="ach-step next num" style="--p:${pct(v, x)}%" title="${n(v)} of ${n(x)}">${n(x)}</span>`;
+            return `<span class="ach-step num">${n(x)}</span>`;
+          }).join('')}</div>
+        </div>`;
+      }).join('')}
+    </div>
+  </section>`;
+}
+
+function milestonesCard(s) {
+  // Milestones stay hidden until they're reached.
+  const reached = MILESTONES.filter((m) => s.crossed.has(m));
+  if (!reached.length) return '';
+  return `<section class="card">
+    <div class="card-head"><h3>Milestones</h3></div>
+    <ul class="milestones">
+      ${reached.map((m) => `<li><strong class="num">${n(m)}</strong><span>Reached ${fmtDate(s.crossed.get(m))}</span></li>`).join('')}
+    </ul>
   </section>`;
 }
 
@@ -348,56 +398,42 @@ function renderProfile(pid) {
   if (!p) return `<div class="card empty">Player not found. <a class="link" href="#/crew">Back to crew</a></div>`;
   const isMe = pid === state.meId;
   const s = statsOf(pid);
-  const lv = levelFor(s.total);
-  const so = status(s);
-  const earned = BADGES.filter((b) => b.test(s));
   const onTrack = s.forecastDay && s.forecastDay <= CONFIG.END;
-  const stat = (label, value, sub = '') => `<div class="stat"><small>${label}</small><strong>${value}</strong>${sub ? `<em>${sub}</em>` : ''}</div>`;
+  const stat = (label, value, sub = '') => `<div class="stat"><small>${label}</small><strong class="num">${value}</strong>${sub ? `<em>${sub}</em>` : ''}</div>`;
 
   return `
   <header class="page-head ${isMe ? '' : 'row'}">
-    ${isMe ? '<h1>You</h1>' : `<a href="#/crew" class="back" aria-label="Back to crew">←</a><h1>${esc(p.name)}</h1>`}
+    ${isMe ? '<h1>Profile</h1>' : `<a href="#/crew" class="back" aria-label="Back to crew">${ICON.back}</a><h1>${esc(p.name)}</h1>`}
   </header>
 
-  <section class="card profile-hero" style="--c:${esc(p.color)}">
-    ${avatar(p, 'xl')}
-    <h2>${esc(p.name)}</h2>
-    <div class="rank-line">Lv ${lv.level} · ${esc(lv.rank)}</div>
-    <span class="status-pill st-${so.cls}">${so.icon} ${so.label}</span>
+  <section class="card profile-head">
+    <div class="profile-id">
+      ${avatar(p, 'lg')}
+      <div><h2>${esc(p.name)}</h2>${statusHTML(s)}</div>
+    </div>
     <div class="goal">
-      <div class="goal-head"><strong data-count="${s.total}" data-key="p-${pid}">${n(s.total)}</strong><span>/ ${n(GOAL)}</span><em>${pct(s.total, GOAL).toFixed(1)}%</em></div>
-      ${bar(pct(s.total, GOAL), `goal-${pid}`, 'big grad')}
-      <div class="goal-foot"><span>${lv.max ? 'Max level reached 👑' : `${n(lv.size - lv.into)} XP to Lv ${lv.level + 1}`}</span><span>${n(s.remaining)} to go</span></div>
+      <div class="goal-head"><strong class="num" data-count="${s.total}" data-key="p-${pid}">${n(s.total)}</strong><span>of ${n(GOAL)}</span><em class="num">${pct(s.total, GOAL).toFixed(1)}%</em></div>
+      ${bar(pct(s.total, GOAL), `goal-${pid}`)}
+      <div class="goal-foot"><span>${n(s.remaining)} to go</span><span>${plural(s.daysLeft, 'day')} left</span></div>
     </div>
   </section>
 
   <section class="stat-grid">
-    ${stat('Today', n(s.todayReps), `target ${n(s.dailyGoal)}`)}
-    ${stat('Streak', `🔥 ${s.streak}`, `best ${plural(s.longest, 'day')}`)}
-    ${stat('Best day', n(s.bestDay), s.bestDayKey ? fmtShort(s.bestDayKey) : '—')}
-    ${stat('7-day avg', n(s.last7 / 7), 'per day')}
-    ${stat('This week', n(s.week), `this month ${n(s.month)}`)}
-    ${stat(s.ahead >= 0 ? 'Ahead of pace' : 'Behind pace', `${s.ahead >= 0 ? '+' : '−'}${n(Math.abs(s.ahead))}`, s.phase === 'pre' ? 'pace starts 1 Jan' : 'vs 100K pace')}
-    ${stat('Forecast 100K', s.forecastDay ? fmtDate(s.forecastDay) : '—', s.total >= GOAL ? 'done 👑' : s.forecastDay ? (onTrack ? 'on track ✅' : 'needs a push ⚠️') : 'log to forecast')}
-    ${stat('Days left', n(s.daysLeft), `to ${fmtDate(CONFIG.END)}`)}
+    ${stat('Today', n(s.todayReps), `Target ${n(s.dailyGoal)}`)}
+    ${stat('Streak', plural(s.streak, 'day'), `Best ${plural(s.longest, 'day')}`)}
+    ${stat('Best day', n(s.bestDay), s.bestDayKey ? fmtShort(s.bestDayKey) : 'None yet')}
+    ${stat('7-day average', n(s.last7 / 7), 'per day')}
+    ${stat('This week', n(s.week), `This month ${n(s.month)}`)}
+    ${s.phase === 'pre' ? stat('Pace', 'Not started', `Tracking from ${fmtDate(CONFIG.START)}`) : stat(s.ahead >= 0 ? 'Ahead of pace' : 'Behind pace', signed(s.ahead), `vs ${PACE_REPS} a day`)}
+    ${stat('Forecast', s.total >= GOAL ? 'Done' : s.forecastDay ? fmtDate(s.forecastDay) : '–', s.total >= GOAL ? 'Goal reached' : s.forecastDay ? (onTrack ? 'On track' : 'Behind schedule') : 'Log sets to forecast')}
+    ${stat('Days left', n(s.daysLeft), `Until ${fmtDate(CONFIG.END)}`)}
   </section>
 
-  <section class="card">
-    <div class="card-head"><h3>Badges</h3><span class="muted">${earned.length}/${BADGES.length} unlocked</span></div>
-    <div class="badges">
-      ${BADGES.map((b) => {
-        const got = b.test(s);
-        const prog = !got && b.progress ? Math.min(99, b.progress(s) * 100) : 0;
-        return `<div class="badge ${got ? '' : 'locked'}" title="${esc(b.desc)}">
-          <span class="b-icon">${b.icon}</span><b>${esc(b.name)}</b><small>${esc(b.desc)}</small>
-          ${prog > 0 ? `<span class="b-prog"><i style="width:${prog}%"></i></span>` : ''}
-        </div>`;
-      }).join('')}
-    </div>
-  </section>
+  ${milestonesCard(s)}
+  ${achievementsCard(s)}
 
   <section class="card">
-    <div class="card-head"><h3>Activity</h3><span class="muted">last 18 weeks</span></div>
+    <div class="card-head"><h3>Activity</h3><span class="muted">Last 18 weeks</span></div>
     ${heatmap(pid)}
   </section>
 
@@ -407,27 +443,24 @@ function renderProfile(pid) {
 function settingsCard() {
   const sync =
     store.mode === 'cloud'
-      ? store.offline ? '📡 Offline — your sets are saved and will sync automatically.' : '☁️ Synced live with your crew.'
-      : '📱 Demo mode: data is saved on this device only. Connect Supabase (see README) to share with friends.';
+      ? store.offline ? 'Offline. Your sets are saved on this device and will sync automatically.' : 'Synced with your crew.'
+      : 'Demo mode: data is saved on this device only. Connect Supabase (see README) to share with friends.';
+  const row = (action, label) => `<button type="button" class="set-item" data-action="${action}">${label}<span class="chev">${ICON.chevron}</span></button>`;
   return `<section class="card settings">
     <h3>Settings</h3>
-    <button type="button" class="set-item" data-action="edit-profile"><span>✏️</span>Edit name, avatar &amp; colour<span class="chev">›</span></button>
-    <button type="button" class="set-item" data-action="invite"><span>📣</span>Invite friends<span class="chev">›</span></button>
-    <button type="button" class="set-item" data-action="export"><span>⬇️</span>Export my sets (CSV)<span class="chev">›</span></button>
-    <button type="button" class="set-item" data-action="switch-player"><span>🔁</span>Switch player<span class="chev">›</span></button>
+    ${row('edit-profile', 'Edit name and colour')}
+    ${row('invite', 'Invite friends')}
+    ${row('export', 'Export my sets (CSV)')}
+    ${row('switch-player', 'Switch player')}
     <p class="fine">${sync}</p>
-    <p class="fine">Tip: use your browser's “Add to Home Screen” to get a full-screen app icon.</p>
+    <p class="fine">Add this page to your home screen to use it like an app.</p>
   </section>`;
 }
 
 function profileFields(p = {}) {
-  const av = p.avatar || AVATARS[0];
   const col = p.color || COLORS[0];
   return `
-    <label class="field"><span>Name</span><input name="name" maxlength="24" required placeholder="e.g. Dylan" value="${esc(p.name || '')}" autocomplete="nickname"></label>
-    <fieldset class="field"><legend>Avatar</legend><div class="emoji-grid">
-      ${AVATARS.map((a) => `<label class="emoji-opt"><input type="radio" name="avatar" value="${a}" ${a === av ? 'checked' : ''}><span>${a}</span></label>`).join('')}
-    </div></fieldset>
+    <label class="field"><span>Name</span><input name="name" maxlength="24" required placeholder="Your name" value="${esc(p.name || '')}" autocomplete="nickname"></label>
     <fieldset class="field"><legend>Colour</legend><div class="color-row">
       ${COLORS.map((c) => `<label class="color-opt" style="--c:${c}"><input type="radio" name="color" value="${c}" ${c === col ? 'checked' : ''} aria-label="Colour ${c}"><span></span></label>`).join('')}
     </div></fieldset>`;
@@ -437,28 +470,28 @@ function renderOnboarding() {
   const ph = challengePhase(todayKey());
   const st = allStats();
   return `
-  <section class="onb-hero">
-    <div class="logo-big" aria-hidden="true">100K</div>
-    <h1>One hundred thousand push-ups.<br><span class="grad-text">One year. One crew.</span></h1>
-    <p>Log every set in two taps, keep your streak alive, climb 20 levels, and don't be the one who goes AWOL.</p>
-    <div class="countdown">${ph.phase === 'pre' ? `<b>${ph.daysToStart}</b> days until kick-off` : `<b>${n(ph.daysLeft)}</b> days left in the challenge`}</div>
+  <section class="onb">
+    <p class="eyebrow">${esc(CONFIG.CREW_NAME)}</p>
+    <h1 class="onb-title"><span class="num">${n(GOAL)}</span> push-ups each.<br>By ${fmtDate(CONFIG.END)}.</h1>
+    <p class="onb-sub">Log every set, keep your streak going and keep each other honest.</p>
+    <div class="onb-count"><strong class="num">${ph.phase === 'pre' ? ph.daysToStart : n(ph.daysLeft)}</strong><span>${ph.phase === 'pre' ? 'days until kick-off' : 'days left'}</span></div>
   </section>
 
   ${state.players.length ? `<section class="card">
     <h3>Who are you?</h3>
     <div class="pick-list">
-      ${state.players.map((p) => `<button type="button" class="pick" data-action="pick-player" data-id="${p.id}">${avatar(p)}<span><b>${esc(p.name)}</b><small>Lv ${levelFor(st.get(p.id).total).level} · ${n(st.get(p.id).total)} push-ups</small></span><span class="chev">›</span></button>`).join('')}
+      ${state.players.map((p) => `<button type="button" class="pick" data-action="pick-player" data-id="${p.id}">${avatar(p)}<span><b>${esc(p.name)}</b><small class="num">${n(st.get(p.id).total)} push-ups</small></span><span class="chev">${ICON.chevron}</span></button>`).join('')}
     </div>
   </section>` : ''}
 
   <form class="card" data-form="create-player">
     <h3>${state.players.length ? 'New here? Join the crew' : 'Create your player'}</h3>
     ${profileFields()}
-    <button class="btn-primary btn-xl">Let's go 💪</button>
+    <button class="btn-primary btn-xl">Join</button>
   </form>
 
-  ${store.mode === 'local' ? `<p class="fine center">Running in <b>solo demo mode</b> — data stays on this device. Connect Supabase (see README) to share with your crew.<br>
-    <button type="button" class="link" data-action="load-demo">Preview with a demo crew →</button></p>` : ''}`;
+  ${store.mode === 'local' ? `<p class="fine center">Demo mode: data stays on this device. Connect Supabase (see README) to share with your crew.<br>
+    <button type="button" class="link" data-action="load-demo">Preview with a demo crew</button></p>` : ''}`;
 }
 
 // ── sheets ─────────────────────────────────────────────────
@@ -471,36 +504,36 @@ const sheets = {
     const total = sets.reduce((a, e) => a + e.reps, 0);
     return `
       <h3 class="sheet-title">${fmtLong(day)}</h3>
-      <p class="sheet-sub">${editable ? 'Your' : `${esc(p.name)}'s`} sets · <b>${n(total)}</b> push-ups</p>
+      <p class="sheet-sub">${editable ? 'Your' : `${esc(p.name)}'s`} sets: <b class="num">${n(total)}</b> push-ups</p>
       ${sets.length ? `<ul class="sets">${sets.map((e) => setRow(e, editable)).join('')}</ul>`
-        : `<div class="empty">${editable ? 'Nothing logged this day. Forgot? Add it below 👇' : 'Nothing logged this day.'}</div>`}
+        : `<p class="empty">${editable ? 'Nothing logged on this day. Add a set below.' : 'Nothing logged on this day.'}</p>`}
       ${editable && day <= todayKey() ? `<form class="add-row" data-form="add-to-day" data-day="${day}">
-          <input name="reps" class="amount-sm" type="number" inputmode="numeric" min="1" max="${MAX_SET}" value="${state.pending}" aria-label="Push-ups to add">
-          <button class="btn-primary">+ Add set</button>
+          <input name="reps" class="amount-sm num" type="number" inputmode="numeric" min="1" max="${MAX_SET}" value="${state.pending}" aria-label="Push-ups to add">
+          <button class="btn-primary">Add set</button>
         </form>` : ''}`;
   },
   edit({ id }) {
     const e = state.entries.find((x) => x.id === id);
     if (!e) return null;
     return `
-      <h3 class="sheet-title">Fix this set</h3>
+      <h3 class="sheet-title">Edit set</h3>
       <p class="sheet-sub">Logged ${fmtShort(toKey(new Date(e.created_at)))} at ${fmtTime(e.created_at)}</p>
       <form data-form="edit-entry" data-id="${e.id}">
         <div class="stepper">
           <button type="button" class="step" data-action="step" data-delta="-1" aria-label="One fewer">−</button>
-          <input name="reps" class="amount" type="number" inputmode="numeric" min="1" max="${MAX_SET}" value="${e.reps}" required aria-label="Push-ups">
+          <input name="reps" class="amount num" type="number" inputmode="numeric" min="1" max="${MAX_SET}" value="${e.reps}" required aria-label="Push-ups">
           <button type="button" class="step" data-action="step" data-delta="1" aria-label="One more">+</button>
         </div>
         <label class="field"><span>Day</span><input type="date" name="day" value="${e.day}" max="${todayKey()}" required></label>
         <div class="btn-row">
-          <button type="button" class="btn-ghost danger" data-action="delete-entry" data-id="${e.id}">🗑 Delete</button>
-          <button class="btn-primary">Save changes</button>
+          <button type="button" class="btn-danger" data-action="delete-entry" data-id="${e.id}">Delete</button>
+          <button class="btn-dark">Save changes</button>
         </div>
       </form>`;
   },
   profile() {
     return `<h3 class="sheet-title">Edit profile</h3>
-      <form data-form="edit-profile">${profileFields(me())}<button class="btn-primary btn-xl">Save</button></form>`;
+      <form data-form="edit-profile">${profileFields(me())}<button class="btn-dark btn-xl">Save</button></form>`;
   },
 };
 
@@ -511,7 +544,7 @@ function drawSheet() {
   sheetRoot.innerHTML = `<div class="sheet-backdrop" data-action="close-sheet"></div>
     <div class="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-label="Details">
       <div class="sheet-grip" aria-hidden="true"></div>
-      <button type="button" class="sheet-x" data-action="close-sheet" aria-label="Close">✕</button>
+      <button type="button" class="sheet-x" data-action="close-sheet" aria-label="Close">${ICON.close}</button>
       ${html}
     </div>`;
 }
@@ -525,7 +558,7 @@ function openSheet(spec) {
     void sheetRoot.offsetHeight;
     sheetRoot.classList.add('open');
   }
-  sheetRoot.querySelector('.sheet')?.focus?.();
+  sheetRoot.querySelector('.sheet')?.focus();
 }
 
 function closeSheet() {
@@ -542,13 +575,12 @@ function refreshSheet() {
   drawSheet();
 }
 
-// ── toast ──────────────────────────────────────────────────
+// ── feedback: toast (actions, with undo) and banner (rewards, no buttons) ──
 let toastTimer = 0;
 let toastAction = null;
-function toast(html, { icon = '', action, onAction, type = '' } = {}) {
+function toast(html, { action, onAction, type = '' } = {}) {
   toastAction = onAction || null;
-  toastRoot.innerHTML = `<div class="toast ${type}" role="status">
-    ${icon ? `<span class="toast-icon" aria-hidden="true">${icon}</span>` : ''}<span class="toast-msg">${html}</span>
+  toastRoot.innerHTML = `<div class="toast ${type}" role="status"><span class="toast-msg">${html}</span>
     ${action ? `<button type="button" class="toast-btn" data-action="toast-action">${action}</button>` : ''}</div>`;
   const el = toastRoot.firstElementChild;
   requestAnimationFrame(() => el.classList.add('show'));
@@ -561,6 +593,139 @@ function hideToast() {
   el.classList.remove('show');
   setTimeout(() => el.isConnected && el.remove(), 300);
   toastAction = null;
+}
+
+let bannerTimer = 0;
+function banner(title, sub = '') {
+  bannerRoot.innerHTML = `<div class="banner" role="status" data-action="hide-banner">
+    <span class="banner-mark" aria-hidden="true"></span>
+    <span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span></div>`;
+  const el = bannerRoot.firstElementChild;
+  requestAnimationFrame(() => el.classList.add('show'));
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(hideBanner, 4200);
+}
+function hideBanner() {
+  const el = bannerRoot.firstElementChild;
+  if (!el) return;
+  el.classList.remove('show');
+  setTimeout(() => el.isConnected && el.remove(), 300);
+}
+
+// ── milestone celebrations ─────────────────────────────────
+// Each device remembers which milestones it has shown. When anyone crosses 10K / 50K / 100K,
+// every crew member sees the celebration the next time they open the app (or live, if it's open).
+const readSeen = () => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(LS_SEEN)) || []);
+  } catch {
+    return new Set();
+  }
+};
+const seen = readSeen();
+const celebration = { queue: [], showing: null };
+
+function checkCelebrations() {
+  if (!state.loaded || !me()) return;
+  const since = addDays(todayKey(), -CELEBRATE_WITHIN_DAYS);
+  const st = allStats();
+  const found = [];
+  for (const p of state.players) {
+    for (const [m, day] of st.get(p.id).crossed) if (day >= since) found.push({ key: `${p.id}:${m}`, type: 'player', pid: p.id, m, day });
+  }
+  if (state.players.length >= 2) {
+    for (const m of MILESTONES) {
+      const days = state.players.map((p) => st.get(p.id).crossed.get(m));
+      if (!days.every(Boolean)) continue;
+      const day = days.sort().at(-1);
+      if (day >= since) found.push({ key: `crew:${m}`, type: 'crew', m, day });
+    }
+  }
+  found.sort((a, b) => a.m - b.m || a.day.localeCompare(b.day) || (a.type === 'crew') - (b.type === 'crew'));
+  for (const c of found) {
+    if (seen.has(c.key) || celebration.showing?.key === c.key || celebration.queue.some((q) => q.key === c.key)) continue;
+    celebration.queue.push(c);
+  }
+  if (!celebration.showing) showNextCelebration();
+}
+
+function celebrationCopy(c) {
+  const p = playerById(c.pid);
+  const mine = c.pid === state.meId;
+  const share = c.m / GOAL;
+  if (c.type === 'crew') {
+    return {
+      kicker: 'Crew milestone',
+      title: c.m >= GOAL ? `Everyone has done ${n(c.m)}` : `Everyone is past ${n(c.m)}`,
+      sub: c.m >= GOAL ? 'The whole crew finished the challenge.' : `Every member of the crew has passed ${n(c.m)} push-ups.`,
+      who: `<div class="cel-avatars">${state.players.map((x) => avatar(x)).join('')}</div>`,
+    };
+  }
+  return {
+    kicker: 'Milestone',
+    title: `${mine ? 'You' : esc(p?.name || 'Someone')} hit ${n(c.m)} push\u2011ups`,
+    sub: share >= 1 ? 'The full 100,000. Challenge complete.' : share === 0.5 ? 'Halfway to 100,000.' : `${Math.round(share * 100)}% of the way to 100,000.`,
+    who: p ? avatar(p, 'lg') : '',
+  };
+}
+
+function showNextCelebration() {
+  const c = celebration.queue.shift();
+  if (!c) {
+    celebration.showing = null;
+    celebrateRoot.classList.remove('show');
+    setTimeout(() => {
+      if (celebration.showing) return;
+      celebrateRoot.hidden = true;
+      celebrateRoot.innerHTML = '';
+    }, 350);
+    return;
+  }
+  celebration.showing = c;
+  seen.add(c.key);
+  localStorage.setItem(LS_SEEN, JSON.stringify([...seen]));
+  const copy = celebrationCopy(c);
+  const left = celebration.queue.length;
+  const r = 100;
+  const circ = 2 * Math.PI * r;
+  celebrateRoot.innerHTML = `<div class="cel" role="dialog" aria-modal="true" aria-labelledby="cel-title">
+    <p class="cel-kicker">${copy.kicker} · ${fmtDate(c.day)}</p>
+    <div class="cel-ring">
+      <svg viewBox="0 0 220 220" aria-hidden="true">
+        <circle cx="110" cy="110" r="${r}" class="cel-track"/>
+        <circle cx="110" cy="110" r="${r}" class="cel-arc" style="--c:${circ}" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" transform="rotate(-90 110 110)"/>
+      </svg>
+      <div class="cel-num num">0</div>
+    </div>
+    <div class="cel-who">${copy.who}</div>
+    <h2 id="cel-title">${copy.title}</h2>
+    <p class="cel-sub">${copy.sub}</p>
+    <button type="button" class="btn-light" data-action="cel-next">${left ? `Next (${left} more)` : 'Continue'}</button>
+  </div>`;
+  celebrateRoot.hidden = false;
+  void celebrateRoot.offsetHeight;
+  celebrateRoot.classList.add('show');
+  hideToast();
+  hideBanner();
+
+  const num = celebrateRoot.querySelector('.cel-num');
+  const ringEl = celebrateRoot.querySelector('.cel-ring');
+  if (reducedMotion.matches) {
+    num.textContent = n(c.m);
+    return;
+  }
+  const t0 = performance.now();
+  const dur = 1600;
+  const tick = (now) => {
+    if (!num.isConnected) return;
+    const p = Math.min(1, (now - t0) / dur);
+    num.textContent = n(c.m * (1 - (1 - p) ** 4));
+    if (p < 1) return requestAnimationFrame(tick);
+    const b = ringEl.getBoundingClientRect();
+    confetti({ x: b.left + b.width / 2, y: b.top + b.height / 2, count: c.m >= GOAL ? 260 : 170, spread: 1.7 });
+    haptic([20, 40, 30]);
+  };
+  requestAnimationFrame(tick);
 }
 
 // ── render + animation ─────────────────────────────────────
@@ -579,7 +744,7 @@ function render() {
   let html;
   let key;
   if (!state.loaded) {
-    html = state.error ? errorHTML() : '<div class="loading"><div class="spinner"></div><p>Warming up…</p></div>';
+    html = state.error ? errorHTML() : '<div class="loading"><div class="spinner"></div></div>';
     key = 'loading';
   } else if (!m) {
     html = renderOnboarding();
@@ -616,10 +781,9 @@ function render() {
 
 function errorHTML() {
   return `<div class="card empty error-card">
-    <div class="big-emoji">📡</div>
     <h3>Couldn't reach the crew database</h3>
     <p class="muted">${esc(state.error?.message || 'Check your connection and try again.')}</p>
-    <button type="button" class="btn-primary" data-action="retry">Try again</button>
+    <button type="button" class="btn-dark" data-action="retry">Try again</button>
   </div>`;
 }
 
@@ -657,7 +821,7 @@ function animate() {
     if (still || from === to) return;
     const t0 = performance.now();
     const step = (now) => {
-      const p = Math.min(1, (now - t0) / 800);
+      const p = Math.min(1, (now - t0) / 700);
       el.textContent = n(from + (to - from) * (1 - (1 - p) ** 3));
       if (p < 1 && el.isConnected) requestAnimationFrame(step);
     };
@@ -679,7 +843,7 @@ function refresh() {
     } catch (err) {
       console.error(err);
       state.error = err;
-      if (state.loaded) toast("Couldn't refresh — showing what we had", { icon: '📡' });
+      if (state.loaded) toast("Couldn't refresh. Showing the last data we had.");
     } finally {
       refreshing = null;
     }
@@ -689,6 +853,7 @@ function refresh() {
       render();
       refreshSheet();
     }
+    checkCelebrations();
   })();
   return refreshing;
 }
@@ -699,12 +864,13 @@ async function commit(op) {
   invalidate();
   render();
   refreshSheet();
+  checkCelebrations();
   try {
     const res = await store.exec(op);
-    if (res?.queued) toast("You're offline — saved on this phone, will sync automatically", { icon: '📡' });
+    if (res?.queued) toast("You're offline. Saved on this device and will sync automatically.");
   } catch (err) {
     console.error(err);
-    toast(`Couldn't save: ${esc(err.message || 'unknown error')}`, { icon: '⚠️', type: 'error' });
+    toast(`Couldn't save: ${esc(err.message || 'unknown error')}`, { type: 'error' });
     inflight = inflight.filter((o) => o !== op);
     return refresh();
   }
@@ -723,11 +889,11 @@ function setPending(v) {
 function readReps(input) {
   const v = Number(input?.value);
   if (!Number.isInteger(v) || v < 1 || v > MAX_SET) {
-    toast(`Enter a whole number from 1 to ${n(MAX_SET)}`, { icon: '⚠️', type: 'error' });
+    toast(`Enter a whole number from 1 to ${n(MAX_SET)}.`, { type: 'error' });
     input?.focus();
     return null;
   }
-  if (v > 300 && !confirm(`${n(v)} push-ups in a single set? Tap OK if that's legit.`)) return null;
+  if (v > 300 && !confirm(`Log ${n(v)} push-ups as a single set?`)) return null;
   return v;
 }
 
@@ -735,45 +901,33 @@ function addSet(reps, day, origin) {
   const m = me();
   const t = todayKey();
   const before = statsOf(m.id);
-  const hadBadge = new Set(BADGES.filter((b) => b.test(before)).map((b) => b.id));
+  const had = new Set(unlockedAchievements(before).map((u) => u.key));
   const entry = { id: uuid(), player_id: m.id, day, reps, created_at: new Date().toISOString() };
   state.pending = reps;
   localStorage.setItem(LS_LAST, String(reps));
+  haptic(12);
+  if (origin) floatText(`+${n(reps)}`, origin.x, origin.y);
   commit({ t: 'addEntry', v: entry });
 
-  const after = statsOf(m.id);
-  const lvA = levelFor(after.total);
-  const newBadge = BADGES.find((b) => !hadBadge.has(b.id) && b.test(after));
-  const ox = origin?.x ?? innerWidth / 2;
-  const oy = origin?.y ?? innerHeight / 2;
-  haptic(15);
-  floatText(`+${reps}`, ox, oy);
-
-  let msg = `Logged <b>${n(reps)}</b> push-ups${day !== t ? ` for ${relDay(day, t).toLowerCase()}` : ''}`;
-  let icon = '💪';
-  if (lvA.level > levelFor(before.total).level) {
-    confetti({ y: innerHeight / 3, count: 200, spread: 1.6 });
-    msg = `<b>LEVEL UP!</b> Lv ${lvA.level} · ${esc(lvA.rank)}`;
-    icon = '⭐';
-  } else if (day === t && before.dailyGoal > 0 && before.todayReps < before.dailyGoal && after.todayReps >= before.dailyGoal) {
-    confetti({ y: innerHeight / 3, count: 160, spread: 1.4 });
-    msg = '<b>Daily target smashed!</b> You\'re on pace.';
-    icon = '🎯';
-  } else if (newBadge) {
-    confetti({ x: ox, y: oy, count: 100, spread: 1.2 });
-    msg = `Badge unlocked: <b>${newBadge.icon} ${esc(newBadge.name)}</b>`;
-    icon = '🏅';
-  } else {
-    confetti({ x: ox, y: oy, count: 36, spread: 0.7 });
-  }
-  toast(msg, {
-    icon,
+  // The action gets a receipt with Undo …
+  toast(`Logged <b>${n(reps)}</b> push-ups${day !== t ? ` for ${relDay(day, t).toLowerCase()}` : ''}`, {
     action: 'Undo',
     onAction: () => {
       commit({ t: 'deleteEntry', id: entry.id });
-      toast('Set removed', { icon: '↩️' });
+      toast('Set removed');
     },
   });
+
+  // … rewards get their own banner without one. Milestones are handled by the celebration screen.
+  if (celebration.showing) return;
+  const after = statsOf(m.id);
+  const fresh = unlockedAchievements(after).filter((u) => !had.has(u.key));
+  if (fresh.length) {
+    const top = fresh.at(-1);
+    banner('Achievement unlocked', `${top.a.title}: ${n(top.step)} ${top.a.unit}`);
+  } else if (day === t && before.dailyGoal > 0 && before.todayReps < before.dailyGoal && after.todayReps >= before.dailyGoal) {
+    banner('Daily target reached', `${n(after.todayReps)} today. You're on pace for ${n(GOAL)}.`);
+  }
 }
 
 function deleteEntry(id) {
@@ -782,7 +936,7 @@ function deleteEntry(id) {
   const back = state.sheet?.back;
   commit({ t: 'deleteEntry', id });
   back ? openSheet(back) : closeSheet();
-  toast(`Deleted a set of <b>${n(e.reps)}</b>`, { icon: '🗑️', action: 'Undo', onAction: () => commit({ t: 'addEntry', v: e }) });
+  toast(`Deleted a set of <b>${n(e.reps)}</b>`, { action: 'Undo', onAction: () => commit({ t: 'addEntry', v: e }) });
 }
 
 function selectMe(id) {
@@ -790,6 +944,7 @@ function selectMe(id) {
   localStorage.setItem(LS_ME, id);
   if (location.hash !== '#/today') location.hash = '#/today';
   render();
+  checkCelebrations();
 }
 
 async function share(text) {
@@ -801,7 +956,7 @@ async function share(text) {
   }
   try {
     await navigator.clipboard.writeText(`${text}\n${url}`);
-    toast('Copied! Paste it in the group chat', { icon: '📋' });
+    toast('Copied. Paste it in the group chat.');
   } catch {
     prompt('Copy this and send it to your crew:', `${text} ${url}`);
   }
@@ -824,15 +979,15 @@ async function loadDemo() {
   if (store.mode !== 'local') return;
   const t = todayKey();
   const crew = [
-    ['You', '💪', '#FF5A36', 1, 0],
-    ['Sam', '🦍', '#7357FF', 1.25, 0],
-    ['Alex', '🐯', '#12C79A', 0.9, 0],
-    ['Jordan', '🦊', '#FFB020', 0.7, 4],
-    ['Riley', '👾', '#3BA7FF', 1.05, 2],
+    ['Dylan', '#FF4F1A', 1, 0],
+    ['Sam Carter', '#2563EB', 1.25, 0],
+    ['Alex', '#16A34A', 0.9, 0],
+    ['Jordan Lee', '#CA8A04', 0.7, 4],
+    ['Riley', '#7C3AED', 1.05, 2],
   ];
-  const players = crew.map(([name, av, color]) => ({ id: uuid(), name, avatar: av, color, created_at: new Date(Date.now() - 50 * 864e5).toISOString() }));
+  const players = crew.map(([name, color]) => ({ id: uuid(), name, color, created_at: new Date(Date.now() - 50 * 864e5).toISOString() }));
   const entries = [];
-  crew.forEach(([, , , skill, gap], i) => {
+  crew.forEach(([, , skill, gap], i) => {
     for (let d = 48; d >= gap; d--) {
       if (d > 1 && Math.random() < 0.08) continue;
       if (i === 0 && d === 0) continue;
@@ -849,7 +1004,6 @@ async function loadDemo() {
   localStorage.setItem(LS_ME, players[0].id);
   state.meId = players[0].id;
   await refresh();
-  confetti({ count: 120, spread: 1.4 });
 }
 
 // ── events ─────────────────────────────────────────────────
@@ -892,10 +1046,10 @@ const actions = {
     render();
   },
   export: exportCSV,
-  invite: () => share(`💪 Join our ${CONFIG.CREW_NAME}: ${n(GOAL)} push-ups each by the end of 2027. Log your sets here:`),
+  invite: () => share(`Join our ${CONFIG.CREW_NAME}: ${n(GOAL)} push-ups each by the end of 2027. Log your sets here:`),
   nudge: () => {
     const names = state.players.filter((p) => (statsOf(p.id).missed ?? 0) >= 2).map((p) => p.name);
-    share(`👻 ${names.join(', ')} — you've gone AWOL on the 100K push-up challenge. Drop and give me ${PACE_REPS}! 💪`);
+    share(`${names.join(', ')}: you haven't logged any push-ups for a few days. ${PACE_REPS} a day keeps you on pace for 100,000.`);
   },
   'more-history': () => {
     state.historyDays += 30;
@@ -906,6 +1060,11 @@ const actions = {
     const fn = toastAction;
     hideToast();
     fn?.();
+  },
+  'hide-banner': () => hideBanner(),
+  'cel-next': () => {
+    celebrateRoot.classList.remove('show');
+    setTimeout(showNextCelebration, celebration.queue.length ? 200 : 0);
   },
   retry: () => {
     state.error = null;
@@ -920,31 +1079,30 @@ const forms = {
     const name = String(d.get('name') || '').trim();
     if (!name) return;
     if (state.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
-      toast(`There's already a <b>${esc(name)}</b>. If that's you, pick it from the list above.`, { icon: '🤔', type: 'error' });
+      toast(`There's already a player called <b>${esc(name)}</b>. If that's you, pick it from the list.`, { type: 'error' });
       return;
     }
-    const p = { id: uuid(), name, avatar: d.get('avatar') || AVATARS[0], color: d.get('color') || COLORS[0], created_at: new Date().toISOString() };
+    const p = { id: uuid(), name, color: d.get('color') || COLORS[0], created_at: new Date().toISOString() };
     state.meId = p.id;
     localStorage.setItem(LS_ME, p.id);
     document.activeElement?.blur?.();
     location.hash = '#/today';
     commit({ t: 'addPlayer', v: p });
-    confetti({ count: 140, spread: 1.4, y: innerHeight / 3 });
-    toast(`Welcome to the crew, <b>${esc(name)}</b>! Log your first set 👇`, { icon: '🎉' });
+    banner(`Welcome, ${esc(name)}`, 'Log your first set below.');
   },
   'edit-profile'(f) {
     const d = new FormData(f);
     const name = String(d.get('name') || '').trim();
     if (!name) return;
-    commit({ t: 'updatePlayer', id: state.meId, patch: { name, avatar: d.get('avatar'), color: d.get('color') } });
+    commit({ t: 'updatePlayer', id: state.meId, patch: { name, color: d.get('color') } });
     closeSheet();
-    toast('Profile updated', { icon: '✨' });
+    toast('Profile updated');
   },
   'edit-entry'(f) {
     const reps = readReps(f.elements.reps);
     if (reps == null) return;
     const day = f.elements.day.value;
-    if (!day || day > todayKey()) return toast("Pick a day that isn't in the future", { icon: '⚠️', type: 'error' });
+    if (!day || day > todayKey()) return toast("Pick a day that isn't in the future.", { type: 'error' });
     const id = f.dataset.id;
     const old = state.entries.find((e) => e.id === id);
     const back = state.sheet?.back;
@@ -952,8 +1110,7 @@ const forms = {
     commit({ t: 'updateEntry', id, patch: { reps, day } });
     back ? openSheet(back) : closeSheet();
     if (old) {
-      toast(`Set updated: <b>${n(old.reps)} → ${n(reps)}</b>${old.day !== day ? ` · moved to ${fmtShort(day)}` : ''}`, {
-        icon: '✏️',
+      toast(`Set changed from <b>${n(old.reps)}</b> to <b>${n(reps)}</b>${old.day !== day ? `, moved to ${fmtShort(day)}` : ''}`, {
         action: 'Undo',
         onAction: () => commit({ t: 'updateEntry', id, patch: { reps: old.reps, day: old.day } }),
       });
@@ -1006,10 +1163,13 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     actions.log(document.getElementById('log-btn'));
   }
-  if (e.key === 'Escape' && state.sheet) closeSheet();
+  if (e.key === 'Escape') {
+    if (celebration.showing) actions['cel-next']();
+    else if (state.sheet) closeSheet();
+  }
 });
 
-// Desktop browsers only open the date picker from the tiny icon; open it from anywhere on the chip.
+// Desktop browsers only open the date picker from the tiny icon; open it from anywhere on the control.
 document.addEventListener('click', (e) => {
   if (e.target.matches?.('input[type=date]')) {
     try {

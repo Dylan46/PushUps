@@ -1,6 +1,6 @@
 // Offline support: app files are network-first (so updates show up immediately),
-// fonts and the Supabase library are cached. Supabase API calls are never cached.
-const CACHE = '100k-club-v1';
+// the Supabase library is cached. Supabase API calls are never cached.
+const CACHE = '100k-club-v2';
 const SHELL = [
   './',
   'index.html',
@@ -48,7 +48,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  if (/(^|\.)(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(url.hostname)) {
+  if (/(^|\.)cdn\.jsdelivr\.net$/.test(url.hostname)) {
     e.respondWith(
       caches.match(req).then((hit) => {
         const net = fetch(req)

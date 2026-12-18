@@ -1,0 +1,41 @@
+"""Local dev server: python serve.py [port]
+
+Same as `python -m http.server`, but it answers Chrome DevTools' automatic
+/.well-known/appspecific/com.chrome.devtools.json probe with an empty 204
+instead of logging a 404 every time DevTools is open, and it disables caching
+so edits show up on refresh.
+"""
+
+import sys
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith("/.well-known/"):
+            self.send_response(204)
+            self.end_headers()
+            return
+        super().do_GET()
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def log_message(self, fmt, *args):
+        if "/.well-known/" not in self.path:
+            super().log_message(fmt, *args)
+
+
+if __name__ == "__main__":
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+    server = ThreadingHTTPServer(("", port), partial(Handler, directory=str(ROOT)))
+    print(f"100K Club running at http://localhost:{port}/  (demo crew: http://localhost:{port}/?demo)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass

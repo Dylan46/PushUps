@@ -4,7 +4,6 @@
 create table if not exists public.players (
   id          uuid primary key default gen_random_uuid(),
   name        text not null check (char_length(name) between 1 and 24),
-  avatar      text not null default '💪' check (char_length(avatar) <= 16),
   color       text not null default '#FF5A36' check (color ~ '^#[0-9A-Fa-f]{6}$'),
   created_at  timestamptz not null default now()
 );

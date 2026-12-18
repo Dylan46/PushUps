@@ -1,8 +1,8 @@
-// Little bits of juice: confetti, floating "+20", haptics.
+// Motion: milestone confetti, the floating "+25" after a log, haptics.
 const canvas = document.getElementById('fx');
 const ctx = canvas.getContext('2d');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const COLORS = ['#FF5A36', '#FF2E7E', '#B43CFF', '#7357FF', '#12C79A', '#FFB020', '#3BA7FF'];
+const COLORS = ['#FF4F1A', '#FF8A5C', '#FFFFFF', '#FFD2C2', '#A1A1AA'];
 let parts = [];
 let raf = 0;
 
@@ -13,7 +13,7 @@ function resize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-export function confetti({ x = innerWidth / 2, y = innerHeight / 2, count = 60, spread = 1 } = {}) {
+export function confetti({ x = innerWidth / 2, y = innerHeight / 2, count = 60, spread = 1, colors = COLORS } = {}) {
   if (reduced.matches) return;
   if (!raf) resize();
   for (let i = 0; i < count; i++) {
@@ -24,7 +24,7 @@ export function confetti({ x = innerWidth / 2, y = innerHeight / 2, count = 60, 
       size: 5 + Math.random() * 6,
       rot: Math.random() * Math.PI,
       vr: (Math.random() - 0.5) * 0.35,
-      color: COLORS[(Math.random() * COLORS.length) | 0],
+      color: colors[(Math.random() * colors.length) | 0],
       round: Math.random() < 0.4,
       life: 0,
       max: 70 + Math.random() * 50,
