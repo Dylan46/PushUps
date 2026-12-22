@@ -1,6 +1,6 @@
 // Offline support: app files are network-first (so updates show up immediately),
 // the Supabase library is cached. Supabase API calls are never cached.
-const CACHE = '100k-club-v6';
+const CACHE = '100k-club-v7';
 const SHELL = [
   './',
   'index.html',

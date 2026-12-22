@@ -106,8 +106,49 @@ const initials = (name) =>
     .join('')
     .toUpperCase();
 
+// Photos are small square JPEG data URLs; anything else falls back to initials.
+const isPhoto = (s) => typeof s === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s);
 const avatar = (p, size = '') =>
-  `<span class="avatar ${size}" style="--c:${esc(p.color)}" aria-hidden="true">${esc(initials(p.name))}</span>`;
+  `<span class="avatar ${size}" style="--c:${esc(p.color)}" aria-hidden="true">${
+    isPhoto(p.avatar) ? `<img src="${p.avatar}" alt="">` : esc(initials(p.name))
+  }</span>`;
+
+/** Crop to a centred square and shrink to a small JPEG data URL. */
+async function resizePhoto(file, size = 128) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = rej;
+      i.src = url;
+    });
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+    let q = 0.85;
+    let out = c.toDataURL('image/jpeg', q);
+    while (out.length > 40000 && q > 0.4) out = c.toDataURL('image/jpeg', (q -= 0.15));
+    return out;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Show a newly picked (or removed) photo in the form without re-rendering it. */
+function setPhoto(form, url) {
+  state.photo = url;
+  const f = form.querySelector('.photo-field');
+  f.querySelector('input[name=avatar]').value = url;
+  const name = form.elements.name.value.trim() || '?';
+  const color = form.querySelector('input[name=color]:checked')?.value || COLORS[0];
+  f.querySelector('.photo-preview').innerHTML = avatar({ name, color, avatar: url }, 'lg');
+  f.querySelector('.photo-pick-label').textContent = url ? 'Change photo' : 'Add photo';
+  f.querySelector('.photo-remove').hidden = !url;
+}
 
 function ring(value, key, size = 140, stroke = 12) {
   const r = (size - stroke) / 2;
@@ -415,8 +456,9 @@ function renderProfile(pid) {
 
   <section class="card profile-head">
     <div class="profile-id">
-      ${avatar(p, 'lg')}
+      ${isMe ? `<button type="button" class="av-btn" data-action="edit-profile" aria-label="Edit profile">${avatar(p, 'lg')}</button>` : avatar(p, 'lg')}
       <div><h2>${esc(p.name)}</h2>${statusHTML(s)}</div>
+      ${isMe ? '<button type="button" class="btn-secondary" data-action="edit-profile">Edit</button>' : ''}
     </div>
     <div class="goal">
       <div class="goal-head"><strong class="num" data-count="${s.total}" data-key="p-${pid}">${n(s.total)}</strong><span>of ${n(GOAL)}</span><em class="num">${pct(s.total, GOAL).toFixed(1)}%</em></div>
@@ -455,7 +497,7 @@ function settingsCard() {
   const row = (action, label) => `<button type="button" class="set-item" data-action="${action}">${label}<span class="chev">${ICON.chevron}</span></button>`;
   return `<section class="card settings">
     <h3>Settings</h3>
-    ${row('edit-profile', 'Edit name and colour')}
+    ${row('edit-profile', 'Edit name, photo and colour')}
     ${row('invite', 'Invite friends')}
     ${row('export', 'Export my sets (CSV)')}
     ${row('switch-player', 'Switch player')}
@@ -465,7 +507,16 @@ function settingsCard() {
 
 function profileFields(p = {}) {
   const col = p.color || COLORS[0];
+  const photo = state.photo !== undefined ? state.photo : isPhoto(p.avatar) ? p.avatar : '';
   return `
+    <div class="field photo-field"><span>Photo</span>
+      <div class="photo-row">
+        <span class="photo-preview">${avatar({ name: p.name || '?', color: col, avatar: photo }, 'lg')}</span>
+        <label class="btn-secondary photo-pick"><span class="photo-pick-label">${photo ? 'Change photo' : 'Add photo'}</span><input type="file" accept="image/*" data-photo class="vh"></label>
+        <button type="button" class="link photo-remove" data-action="remove-photo" ${photo ? '' : 'hidden'}>Remove</button>
+      </div>
+      <input type="hidden" name="avatar" value="${photo}">
+    </div>
     <label class="field"><span>Name</span><input name="name" maxlength="24" required placeholder="Your name" value="${esc(p.name || '')}" autocomplete="nickname"></label>
     <fieldset class="field"><legend>Colour</legend><div class="color-row">
       ${COLORS.map((c) => `<label class="color-opt" style="--c:${c}"><input type="radio" name="color" value="${c}" ${c === col ? 'checked' : ''} aria-label="Colour ${c}"><span></span></label>`).join('')}
@@ -554,6 +605,7 @@ function drawSheet() {
 
 function openSheet(spec) {
   const wasOpen = !!state.sheet;
+  if (spec.type === 'profile') state.photo = undefined;
   state.sheet = spec;
   drawSheet();
   document.body.classList.add('locked');
@@ -565,6 +617,7 @@ function openSheet(spec) {
 }
 
 function closeSheet() {
+  if (state.sheet?.type === 'profile') state.photo = undefined;
   state.sheet = null;
   sheetRoot.classList.remove('open');
   document.body.classList.remove('locked');
@@ -1042,6 +1095,7 @@ const actions = {
   },
   'pick-player': (el) => selectMe(el.dataset.id),
   'edit-profile': () => openSheet({ type: 'profile' }),
+  'remove-photo': (el) => setPhoto(el.closest('form'), ''),
   'switch-player': () => {
     if (!confirm('Switch to a different player on this device?')) return;
     state.meId = null;
@@ -1086,6 +1140,9 @@ const forms = {
       return;
     }
     const p = { id: uuid(), name, color: d.get('color') || COLORS[0], created_at: new Date().toISOString() };
+    const photo = d.get('avatar');
+    if (isPhoto(photo)) p.avatar = photo;
+    state.photo = undefined;
     state.meId = p.id;
     localStorage.setItem(LS_ME, p.id);
     document.activeElement?.blur?.();
@@ -1097,7 +1154,10 @@ const forms = {
     const d = new FormData(f);
     const name = String(d.get('name') || '').trim();
     if (!name) return;
-    commit({ t: 'updatePlayer', id: state.meId, patch: { name, color: d.get('color') } });
+    const patch = { name, color: d.get('color') };
+    const photo = String(d.get('avatar') || '');
+    if (photo !== (me().avatar || '')) patch.avatar = isPhoto(photo) ? photo : null;
+    commit({ t: 'updatePlayer', id: state.meId, patch });
     closeSheet();
     toast('Profile updated');
   },
@@ -1152,6 +1212,16 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('change', (e) => {
+  if (e.target.matches('input[data-photo]')) {
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    resizePhoto(file)
+      .then((url) => setPhoto(input.closest('form'), url))
+      .catch(() => toast("Couldn't read that image. Try a JPG or PNG.", { type: 'error' }));
+    return;
+  }
   if (e.target.id === 'log-date') {
     const t = todayKey();
     const v = e.target.value;

@@ -8,6 +8,12 @@ create table if not exists public.players (
   created_at  timestamptz not null default now()
 );
 
+-- Profile photo: a small square JPEG stored inline (the app shrinks it to ~10 KB).
+alter table public.players add column if not exists avatar text;
+alter table public.players drop constraint if exists players_avatar_check;
+alter table public.players add constraint players_avatar_check
+  check (avatar is null or (avatar ~ '^data:image/(jpeg|png|webp);base64,' and char_length(avatar) <= 100000));
+
 create table if not exists public.entries (
   id          uuid primary key default gen_random_uuid(),
   player_id   uuid not null references public.players(id) on delete cascade,

@@ -98,6 +98,10 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
   font-size: 14px; font-weight: 700; letter-spacing: 0.02em;
 }
 .avatar.sm { width: 32px; height: 32px; font-size: 12px; }
+.avatar { overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.av-btn { border-radius: 50%; flex: none; }
+.vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
 .avatar.lg { width: 56px; height: 56px; font-size: 19px; }
 
 /* ── dashboard: obsidian panel with a racing slash ── */
@@ -230,6 +234,7 @@ button.set-row:hover .set-edit { border-color: var(--ink-3); color: var(--ink); 
 .stat strong { display: block; font-size: 19px; font-weight: 700; line-height: 1.3; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat em { font-style: normal; font-size: 12px; color: var(--ink-3); }
 .profile-id { display: flex; align-items: center; gap: 14px; }
+.profile-id > div { flex: 1; min-width: 0; }
 .profile-id h2 { font-size: 20px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 3px; }
 .goal { margin-top: 16px; }
 .goal-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 8px; }
@@ -306,6 +311,9 @@ form.card { display: grid; gap: 14px; }
 .field input[name='name'], .field input[type='date'] { height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font-size: 16px; outline: none; width: 100%; }
 .field input:focus { border-color: var(--ink); }
 .color-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.photo-row { display: flex; align-items: center; gap: 14px; }
+.photo-pick { position: relative; cursor: pointer; }
+.photo-pick:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
 .color-opt input { position: absolute; opacity: 0; pointer-events: none; }
 .color-opt span { display: block; width: 32px; height: 32px; border-radius: 50%; background: var(--c); cursor: pointer; transition: box-shadow 0.15s; }
 .color-opt input:checked + span { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--ink); }
@@ -328,6 +336,7 @@ form.card { display: grid; gap: 14px; }
 .sheet-title { font-size: 19px; font-weight: 750; letter-spacing: -0.02em; padding-right: 44px; }
 .sheet-sub { color: var(--ink-2); font-size: 13.5px; margin: 2px 0 10px; }
 .sheet form { display: grid; gap: 6px; }
+.sheet form[data-form="edit-profile"] { gap: 14px; margin-top: 14px; }
 .sheet .sets { margin-bottom: 10px; }
 .sheet .stepper { max-width: 320px; margin-left: auto; margin-right: auto; width: 100%; }
 .add-row { display: grid !important; grid-template-columns: 1fr auto; gap: 8px; margin-top: 6px; }
