@@ -19,7 +19,7 @@ No build step: it's plain HTML, CSS and JavaScript. Hosting is free on GitHub Pa
 
 ```bash
 python serve.py
-# open http://localhost:8642/?demo   (loads a fake crew to try out)
+# open http://localhost:8642/?demo   (fresh demo crew every time)
 ```
 
 Use `serve.py` rather than `python -m http.server`:

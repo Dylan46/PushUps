@@ -13,7 +13,7 @@ const LS_SEEN = 'pu.seen.v1';
 const MAX_SET = 2000;
 const CELEBRATE_WITHIN_DAYS = 30; // show milestones reached in the last month that this device hasn't seen
 const QUICK = [10, 15, 20, 25, 30, 50];
-const COLORS = ['#E0161E', '#3B82F6', '#10B981', '#8B5CF6', '#F59E0B', '#06B6D4', '#EC4899', '#64748B'];
+const COLORS = ['#E3141B', '#3B82F6', '#10B981', '#8B5CF6', '#F59E0B', '#06B6D4', '#EC4899', '#64748B'];
 
 const clampReps = (v) => Math.max(1, Math.min(MAX_SET, Math.round(v) || 1));
 
@@ -229,7 +229,7 @@ function crewStrip() {
   const others = state.players.filter((p) => p.id !== state.meId);
   if (!others.length) {
     return `<section class="card invite">
-      <div><h3>Bring your crew</h3><p class="muted">Share the link so friends can join.</p></div>
+      <div><h3>Crew</h3><p class="muted">No one else yet.</p></div>
       <button type="button" class="btn-secondary" data-action="invite">Invite</button>
     </section>`;
   }
@@ -259,7 +259,7 @@ function renderCrew() {
   const unit = { today: 'today', week: 'this week', month: 'this month', all: 'total' }[P];
 
   return `
-  <header class="page-head"><h1>Crew</h1><p>${plural(rows.length, 'player')}. ${n(GOAL)} each by ${fmtDate(CONFIG.END)}.</p></header>
+  <header class="page-head"><h1>Crew</h1></header>
 
   <section class="dash">
     <dl class="dash-grid three">
@@ -292,7 +292,6 @@ function renderCrew() {
         <span class="lb-val"><strong class="num">${n(val(s))}</strong><small>${unit}</small></span>
       </a></li>`).join('')}
   </ol>
-  <p class="fine center">Bars show progress to ${n(GOAL)}.</p>
   <button type="button" class="btn-secondary wide" data-action="invite">Invite more friends</button>`;
 }
 
@@ -336,7 +335,7 @@ function renderHistory() {
   const totalSets = [...s.setsByDay.values()].reduce((a, b) => a + b, 0);
 
   return `
-  <header class="page-head"><h1>History</h1><p>Tap a day to add a missed set, fix a typo or delete one.</p></header>
+  <header class="page-head"><h1>History</h1></header>
 
   <section class="stat-grid three">
     <div class="stat"><small>Active days</small><strong class="num">${n(activeDays)}</strong></div>
@@ -451,8 +450,8 @@ function renderProfile(pid) {
 function settingsCard() {
   const sync =
     store.mode === 'cloud'
-      ? store.offline ? 'Offline. Your sets are saved on this device and will sync automatically.' : 'Synced with your crew.'
-      : 'Demo mode: data is saved on this device only. Connect Supabase (see README) to share with friends.';
+      ? store.offline ? 'Offline. Will sync when you reconnect.' : 'Synced'
+      : 'Demo mode. Saved on this device only.';
   const row = (action, label) => `<button type="button" class="set-item" data-action="${action}">${label}<span class="chev">${ICON.chevron}</span></button>`;
   return `<section class="card settings">
     <h3>Settings</h3>
@@ -461,7 +460,6 @@ function settingsCard() {
     ${row('export', 'Export my sets (CSV)')}
     ${row('switch-player', 'Switch player')}
     <p class="fine">${sync}</p>
-    <p class="fine">Add this page to your home screen to use it like an app.</p>
   </section>`;
 }
 
@@ -479,10 +477,8 @@ function renderOnboarding() {
   const st = allStats();
   return `
   <section class="onb">
-    <p class="eyebrow">${esc(CONFIG.CREW_NAME)}</p>
-    <h1 class="onb-title"><span class="num">${n(GOAL)}</span> push-ups each.<br>By ${fmtDate(CONFIG.END)}.</h1>
-    <p class="onb-sub">Log every set, keep your streak going and keep each other honest.</p>
-    <div class="onb-count"><strong class="num">${ph.phase === 'pre' ? ph.daysToStart : n(ph.daysLeft)}</strong><span>${ph.phase === 'pre' ? 'days until kick-off' : 'days left'}</span></div>
+    <div class="brand brand-xl">100<span>K</span></div>
+    <p class="onb-count"><strong class="num">${ph.phase === 'pre' ? ph.daysToStart : n(ph.daysLeft)}</strong> ${ph.phase === 'pre' ? 'days to kick-off' : 'days left'}</p>
   </section>
 
   ${state.players.length ? `<section class="card">
@@ -493,13 +489,12 @@ function renderOnboarding() {
   </section>` : ''}
 
   <form class="card" data-form="create-player">
-    <h3>${state.players.length ? 'New here? Join the crew' : 'Create your player'}</h3>
+    <h3>${state.players.length ? 'New player' : 'Create your player'}</h3>
     ${profileFields()}
     <button class="btn-primary btn-xl">Join</button>
   </form>
 
-  ${store.mode === 'local' ? `<p class="fine center">Demo mode: data stays on this device. Connect Supabase (see README) to share with your crew.<br>
-    <button type="button" class="link" data-action="load-demo">Preview with a demo crew</button></p>` : ''}`;
+  ${store.mode === 'local' ? '<p class="center"><button type="button" class="link" data-action="load-demo">Try the demo</button></p>' : ''}`;
 }
 
 // ── sheets ─────────────────────────────────────────────────
@@ -514,7 +509,7 @@ const sheets = {
       <h3 class="sheet-title">${fmtLong(day)}</h3>
       <p class="sheet-sub">${editable ? 'Your' : `${esc(p.name)}'s`} sets: <b class="num">${n(total)}</b> push-ups</p>
       ${sets.length ? `<ul class="sets">${sets.map((e) => setRow(e, editable)).join('')}</ul>`
-        : `<p class="empty">${editable ? 'Nothing logged on this day. Add a set below.' : 'Nothing logged on this day.'}</p>`}
+        : '<p class="empty">Nothing logged.</p>'}
       ${editable && day <= todayKey() ? `<form class="add-row" data-form="add-to-day" data-day="${day}">
           <input name="reps" class="amount-sm num" type="number" inputmode="numeric" min="1" max="${MAX_SET}" value="${state.pending}" aria-label="Push-ups to add">
           <button class="btn-primary">Add set</button>
@@ -934,7 +929,7 @@ function addSet(reps, day, origin) {
     const top = fresh.at(-1);
     banner('Achievement unlocked', `${top.a.title}: ${n(top.step)} ${top.a.unit}`);
   } else if (day === t && before.dailyGoal > 0 && before.todayReps < before.dailyGoal && after.todayReps >= before.dailyGoal) {
-    banner('Daily target reached', `${n(after.todayReps)} today. You're on pace for ${n(GOAL)}.`);
+    banner('Daily target reached', `${n(after.todayReps)} today`);
   }
 }
 
@@ -987,7 +982,7 @@ async function loadDemo() {
   if (store.mode !== 'local') return;
   const t = todayKey();
   const crew = [
-    ['Dylan', '#E0161E', 1, 0],
+    ['Dylan', '#E3141B', 1, 0],
     ['Sam Carter', '#3B82F6', 1.25, 0],
     ['Alex', '#10B981', 0.9, 0],
     ['Jordan Lee', '#F59E0B', 0.7, 4],
@@ -1096,7 +1091,7 @@ const forms = {
     document.activeElement?.blur?.();
     location.hash = '#/today';
     commit({ t: 'addPlayer', v: p });
-    banner(`Welcome, ${esc(name)}`, 'Log your first set below.');
+    banner(`Welcome, ${esc(name)}`);
   },
   'edit-profile'(f) {
     const d = new FormData(f);
@@ -1227,7 +1222,12 @@ async function boot() {
     });
     subscribed = true;
   }
-  if (store.mode === 'local' && new URLSearchParams(location.search).has('demo') && !state.players.length) await loadDemo();
+  if (store.mode === 'local' && new URLSearchParams(location.search).has('demo')) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    localStorage.removeItem(LS_SEEN);
+    seen.clear();
+    await loadDemo();
+  }
 }
 
 boot();
