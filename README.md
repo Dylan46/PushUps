@@ -19,10 +19,16 @@ No build step: it's plain HTML, CSS and JavaScript. Hosting is free on GitHub Pa
 
 ```bash
 python serve.py
-# open http://localhost:8000/?demo   (loads a fake crew to try out)
+# open http://localhost:8642/?demo   (loads a fake crew to try out)
 ```
 
-`serve.py` is a small wrapper around Python's built-in server. Unlike `python -m http.server`, it doesn't log a 404 each time Chrome DevTools checks for `/.well-known/appspecific/com.chrome.devtools.json`, and it turns off caching so your edits show up on refresh.
+Use `serve.py` rather than `python -m http.server`:
+
+- It turns off caching. With `http.server`, Chrome can keep showing old CSS and JavaScript after you change the code.
+- It runs on port 8642, so it won't clash with other local tools that expect port 8000.
+- It doesn't log a 404 each time Chrome DevTools checks for `/.well-known/appspecific/com.chrome.devtools.json`.
+
+If the page still looks out of date, hard-refresh with **Ctrl+Shift+R**.
 
 Without Supabase configured, the app runs in **demo mode** and keeps data in that browser only.
 

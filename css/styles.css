@@ -182,7 +182,7 @@ button.set-row:hover .set-edit { border-color: var(--ice-3); color: var(--ice); 
 .st-pending i { background: #4b5058; }
 .st-warn i { background: var(--amber); }
 .st-warn { color: var(--amber); }
-.st-absent i { background: var(--danger); }
+.st-absent i { display: none; }
 .st-absent { color: var(--danger); }
 
 .invite { display: flex; align-items: center; gap: 14px; }

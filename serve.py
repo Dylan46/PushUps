@@ -1,9 +1,10 @@
-"""Local dev server: python serve.py [port]
+"""Local dev server: python serve.py [port]   (default port 8642)
 
 Same as `python -m http.server`, but it answers Chrome DevTools' automatic
 /.well-known/appspecific/com.chrome.devtools.json probe with an empty 204
 instead of logging a 404 every time DevTools is open, and it disables caching
-so edits show up on refresh.
+so edits show up on refresh. It uses port 8642 by default so it doesn't clash
+with other local services that commonly use 8000.
 """
 
 import sys
@@ -32,7 +33,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8642
     server = ThreadingHTTPServer(("", port), partial(Handler, directory=str(ROOT)))
     print(f"100K Club running at http://localhost:{port}/  (demo crew: http://localhost:{port}/?demo)")
     try:
