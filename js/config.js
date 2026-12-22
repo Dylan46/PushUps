@@ -11,8 +11,8 @@
 //  the row-level security policies in schema.sql.
 // ─────────────────────────────────────────────────────────────
 export const CONFIG = {
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: '',
+  SUPABASE_URL: 'https://yhgxooskblupvgdwtmwl.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_d53CWKGwlirv9xNRH2JkTg_TORi_XqQ', // publishable key: safe to be public. Never put the secret key here.
 
   GOAL: 100000, // push-ups per person
   START: '2027-01-01', // official kick-off (reps logged before this still count)
