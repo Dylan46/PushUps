@@ -191,14 +191,9 @@ button.set-row:hover .set-edit { border-color: var(--ink-3); color: var(--ink); 
 .crew-val { font-size: 17px; font-weight: 700; }
 
 /* ── status ─────────────────────────────────── */
-.status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--ink-3); white-space: nowrap; }
-.status i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); flex: none; }
-.st-done i, .st-active i { background: var(--green); }
+.status { font-size: 12px; font-weight: 500; color: var(--ink-3); white-space: nowrap; }
 .st-done, .st-active { color: var(--ink-2); }
-.st-pending i { background: #b9bec4; }
-.st-warn i { background: var(--amber); }
 .st-warn { color: var(--amber); }
-.st-absent i { display: none; }
 .st-absent { color: var(--red); font-weight: 650; }
 
 .invite { display: flex; align-items: center; gap: 14px; }

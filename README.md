@@ -5,9 +5,9 @@ A mobile-first web app where you and your friends track progress to **100,000 pu
 - **Fast logging.** Open the app, pick an amount and tap **Log**. It remembers your usual set size. You can also log for yesterday or any earlier day.
 - **Easy corrections.** Tap any set to change the number or the day, or to delete it. Logging, editing and deleting all have an **Undo** button.
 - **Progress at a glance.** See today's target, your total, how far ahead of or behind pace you are, your streak, and a forecast finish date.
-- **Milestones.** When anyone passes 10,000, 50,000 or 100,000, they get a full-screen celebration. Everyone else sees it the next time they open the app, or straight away if it's open. When the whole crew has passed a milestone, there's a crew celebration too. Milestones aren't shown in the app until someone reaches them.
+- **Milestones.** When anyone passes 10,000, 50,000 or 100,000, they get a full-screen celebration. Everyone else sees it the next time they open the app, or straight away if it's open. When all the homies have passed a milestone, there's a group celebration too. Milestones aren't shown in the app until someone reaches them.
 - **Achievements.** Four ladders (best day, streak, on-pace days, sets in a day). A short notice appears when you unlock one.
-- **Crew.** Leaderboard for today, this week, this month and all time. Each person shows as logged today, not yet, missed yesterday, or absent for N days. A **Gone quiet** notice lists anyone absent two or more days, with a **Nudge** button that shares a message to your group chat.
+- **Homies.** Leaderboard for today, this week, this month and all time. Each person shows as logged today, not yet, missed yesterday, or absent for N days. A **Gone quiet** notice lists anyone absent two or more days, with a **Nudge** button that shares a message to your group chat.
 - **History.** Activity heatmap and a day-by-day list. Tap any day to add, fix or delete sets.
 - **Installable and works offline.** Sets logged without signal are saved on the phone and sync when you're back online.
 
@@ -19,7 +19,7 @@ No build step: it's plain HTML, CSS and JavaScript. Hosting is free on GitHub Pa
 
 ```bash
 python serve.py
-# open http://localhost:8642/demo   (fresh demo crew every time)
+# open http://localhost:8642/demo   (fresh demo every time)
 ```
 
 Use `serve.py` rather than `python -m http.server`:

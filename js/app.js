@@ -88,7 +88,7 @@ function status(s) {
 }
 const statusHTML = (s) => {
   const st = status(s);
-  return `<span class="status st-${st.cls}"><i aria-hidden="true"></i>${st.label}</span>`;
+  return `<span class="status st-${st.cls}">${st.label}</span>`;
 };
 
 function phaseLabel(ph) {
@@ -149,7 +149,7 @@ function renderToday() {
       : `<div><dt>${s.ahead >= 0 ? 'Ahead of pace' : 'Behind pace'}</dt><dd class="num ${s.ahead >= 0 ? 'pos' : 'neg'}">${signed(s.ahead)}</dd></div>`;
   const fourth =
     rank.of > 1
-      ? `<div><dt>Crew rank</dt><dd class="num">${rank.pos}<small>of ${rank.of}</small></dd></div>`
+      ? `<div><dt>Rank</dt><dd class="num">${rank.pos}<small>of ${rank.of}</small></dd></div>`
       : `<div><dt>Days left</dt><dd class="num">${n(s.daysLeft)}</dd></div>`;
 
   return `
@@ -229,14 +229,14 @@ function crewStrip() {
   const others = state.players.filter((p) => p.id !== state.meId);
   if (!others.length) {
     return `<section class="card invite">
-      <div><h3>Crew</h3><p class="muted">No one else yet.</p></div>
+      <div><h3>Homies</h3><p class="muted">No one else yet.</p></div>
       <button type="button" class="btn-secondary" data-action="invite">Invite</button>
     </section>`;
   }
   const st = allStats();
   const items = others.map((p) => ({ p, s: st.get(p.id) })).sort((a, b) => b.s.todayReps - a.s.todayReps);
   return `<section class="card">
-    <div class="card-head"><h3>Crew today</h3><a class="link" href="#/crew">Leaderboard</a></div>
+    <div class="card-head"><h3>Homies today</h3><a class="link" href="#/homies">Leaderboard</a></div>
     <ul class="crew-list">${items
       .map(({ p, s }) => `<li><a class="crew-row" href="#/player/${p.id}">
           ${avatar(p, 'sm')}<span class="crew-main"><b>${esc(p.name)}</b>${statusHTML(s)}</span>
@@ -259,11 +259,11 @@ function renderCrew() {
   const unit = { today: 'today', week: 'this week', month: 'this month', all: 'total' }[P];
 
   return `
-  <header class="page-head"><h1>Crew</h1></header>
+  <header class="page-head"><h1>Homies</h1></header>
 
   <section class="dash">
     <dl class="dash-grid three">
-      <div><dt>Crew total</dt><dd class="num" data-count="${crewTotal}" data-key="crew">${n(crewTotal)}</dd></div>
+      <div><dt>Total</dt><dd class="num" data-count="${crewTotal}" data-key="crew">${n(crewTotal)}</dd></div>
       <div><dt>Today</dt><dd class="num">${n(crewToday)}</dd></div>
       <div><dt>Active today</dt><dd class="num">${active}<small>of ${rows.length}</small></dd></div>
     </dl>
@@ -402,7 +402,7 @@ function milestonesCard(s) {
 
 function renderProfile(pid) {
   const p = playerById(pid);
-  if (!p) return `<div class="card empty">Player not found. <a class="link" href="#/crew">Back to crew</a></div>`;
+  if (!p) return `<div class="card empty">Player not found. <a class="link" href="#/homies">Back to homies</a></div>`;
   const isMe = pid === state.meId;
   const s = statsOf(pid);
   const onTrack = s.forecastDay && s.forecastDay <= CONFIG.END;
@@ -410,7 +410,7 @@ function renderProfile(pid) {
 
   return `
   <header class="page-head ${isMe ? '' : 'row'}">
-    ${isMe ? '<h1>Profile</h1>' : `<a href="#/crew" class="back" aria-label="Back to crew">${ICON.back}</a><h1>${esc(p.name)}</h1>`}
+    ${isMe ? '<h1>Profile</h1>' : `<a href="#/homies" class="back" aria-label="Back to homies">${ICON.back}</a><h1>${esc(p.name)}</h1>`}
   </header>
 
   <section class="card profile-head">
@@ -658,9 +658,9 @@ function celebrationCopy(c) {
   const share = c.m / GOAL;
   if (c.type === 'crew') {
     return {
-      kicker: 'Crew milestone',
+      kicker: 'Homies milestone',
       title: c.m >= GOAL ? `Everyone has done ${n(c.m)}` : `Everyone is past ${n(c.m)}`,
-      sub: c.m >= GOAL ? 'The whole crew finished the challenge.' : `Every member of the crew has passed ${n(c.m)} push-ups.`,
+      sub: c.m >= GOAL ? 'All the homies finished the challenge.' : `Every homie has passed ${n(c.m)} push-ups.`,
       who: `<div class="cel-avatars">${state.players.map((x) => avatar(x)).join('')}</div>`,
     };
   }
@@ -784,7 +784,7 @@ function render() {
 
 function errorHTML() {
   return `<div class="card empty error-card">
-    <h3>Couldn't reach the crew database</h3>
+    <h3>Couldn't reach the database</h3>
     <p class="muted">${esc(state.error?.message || 'Check your connection and try again.')}</p>
     <button type="button" class="btn-dark" data-action="retry">Try again</button>
   </div>`;
@@ -961,7 +961,7 @@ async function share(text) {
     await navigator.clipboard.writeText(`${text}\n${url}`);
     toast('Copied. Paste it in the group chat.');
   } catch {
-    prompt('Copy this and send it to your crew:', `${text} ${url}`);
+    prompt('Copy this and send it to the homies:', `${text} ${url}`);
   }
 }
 
@@ -1191,7 +1191,8 @@ document.addEventListener('focusout', () =>
 );
 
 function onRoute() {
-  const [, name = 'today', id = null] = (location.hash || '#/today').split('/');
+  let [, name = 'today', id = null] = (location.hash || '#/today').split('/');
+  if (name === 'homies') name = 'crew';
   state.route = { name: ['today', 'crew', 'history', 'me', 'player'].includes(name) ? name : 'today', id };
   if (state.sheet) closeSheet();
   render();
