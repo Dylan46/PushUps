@@ -13,7 +13,7 @@ const LS_SEEN = 'pu.seen.v1';
 const MAX_SET = 2000;
 const CELEBRATE_WITHIN_DAYS = 30; // show milestones reached in the last month that this device hasn't seen
 const QUICK = [10, 15, 20, 25, 30, 50];
-const COLORS = ['#FF4F1A', '#2563EB', '#16A34A', '#7C3AED', '#E11D48', '#0891B2', '#CA8A04', '#111111'];
+const COLORS = ['#E0161E', '#3B82F6', '#10B981', '#8B5CF6', '#F59E0B', '#06B6D4', '#EC4899', '#64748B'];
 
 const clampReps = (v) => Math.max(1, Math.min(MAX_SET, Math.round(v) || 1));
 
@@ -78,14 +78,6 @@ function allStats() {
 const statsOf = (id) => allStats().get(id) || playerStats(id, [], todayKey());
 const invalidate = () => (statsCache = null);
 
-function greeting() {
-  const h = new Date().getHours();
-  if (h < 5) return 'Up late';
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
 function status(s) {
   if (s.lastDay === null) return { cls: 'idle', label: 'Not started' };
   if (s.dailyGoal > 0 && s.todayReps >= s.dailyGoal) return { cls: 'done', label: 'Target hit' };
@@ -132,6 +124,12 @@ function ring(value, key, size = 140, stroke = 12) {
 const bar = (value, key, cls = '') => `<div class="bar ${cls}"><i data-bar="${key}" style="width:${value}%"></i></div>`;
 
 // ── views ──────────────────────────────────────────────────
+function crewRank(pid) {
+  const st = allStats();
+  const order = state.players.map((p) => ({ id: p.id, total: st.get(p.id).total })).sort((a, b) => b.total - a.total);
+  return { pos: order.findIndex((x) => x.id === pid) + 1, of: order.length };
+}
+
 function renderToday() {
   const m = me();
   const s = statsOf(m.id);
@@ -143,44 +141,50 @@ function renderToday() {
   const sets = state.entries.filter((e) => e.player_id === m.id && e.day === logDay).sort(byNewest);
   const dayTotal = sets.reduce((a, e) => a + e.reps, 0);
   const goal = s.dailyGoal;
-  const hit = goal > 0 && s.todayReps >= goal;
-  const msg =
-    s.total >= GOAL ? 'All 100,000 done.'
-    : hit ? `Daily target reached${s.todayReps > goal ? `, plus ${n(s.todayReps - goal)} extra` : ''}.`
-    : s.todayReps ? `${n(goal - s.todayReps)} more today to stay on pace.`
-    : `${n(goal)} today keeps you on pace for 100,000.`;
+  const left = Math.max(0, goal - s.todayReps);
+  const rank = crewRank(m.id);
+  const paceCell =
+    s.phase === 'pre'
+      ? `<div><dt>Remaining</dt><dd class="num">${n(s.remaining)}</dd></div>`
+      : `<div><dt>${s.ahead >= 0 ? 'Ahead of pace' : 'Behind pace'}</dt><dd class="num ${s.ahead >= 0 ? 'pos' : 'neg'}">${signed(s.ahead)}</dd></div>`;
+  const fourth =
+    rank.of > 1
+      ? `<div><dt>Crew rank</dt><dd class="num">${rank.pos}<small>of ${rank.of}</small></dd></div>`
+      : `<div><dt>Days left</dt><dd class="num">${n(s.daysLeft)}</dd></div>`;
 
   return `
   <header class="topbar">
-    <div><p class="eyebrow">${greeting()}</p><h1 class="title">${esc(m.name)}</h1></div>
-    <a href="#/me" class="topbar-av" aria-label="Your profile">${avatar(m)}</a>
+    <div class="brand" aria-label="${esc(CONFIG.CREW_NAME)}">100<span>K</span></div>
+    <p class="topbar-meta"><span>${fmtShort(t)}</span><span>${phaseLabel(ph)}</span></p>
+    <a href="#/me" class="topbar-av" aria-label="Your profile">${avatar(m, 'sm')}</a>
   </header>
 
-  <section class="hero" aria-label="Today's progress">
-    <div class="hero-head"><span>${fmtLong(t)}</span><span>${phaseLabel(ph)}</span></div>
-    <div class="hero-body">
-      <div class="ring-wrap">
-        ${ring(goal ? s.todayReps / goal : 1, 'today')}
-        <div class="ring-center"><strong class="num" data-count="${s.todayReps}" data-key="today">${n(s.todayReps)}</strong><span>of ${n(goal)} today</span></div>
+  <section class="dash" aria-label="Your progress">
+    <div class="dash-top">
+      <div class="dash-ring">
+        ${ring(goal ? s.todayReps / goal : 1, 'today', 116, 9)}
+        <div class="ring-center">
+          <strong class="num" data-count="${s.todayReps}" data-key="today">${n(s.todayReps)}</strong>
+          <span class="num">of ${n(goal)}</span>
+        </div>
       </div>
-      <dl class="hero-stats">
+      <dl class="dash-grid">
         <div><dt>Total</dt><dd class="num" data-count="${s.total}" data-key="total">${n(s.total)}</dd></div>
-        ${s.phase === 'pre'
-          ? `<div><dt>Remaining</dt><dd class="num">${n(s.remaining)}</dd></div>`
-          : `<div><dt>${s.ahead >= 0 ? 'Ahead of pace' : 'Behind pace'}</dt><dd class="num ${s.ahead >= 0 ? 'pos' : 'neg'}">${signed(s.ahead)}</dd></div>`}
+        ${paceCell}
         <div><dt>Streak</dt><dd class="num">${n(s.streak)}<small>${s.streak === 1 ? 'day' : 'days'}</small></dd></div>
+        ${fourth}
       </dl>
     </div>
-    <p class="hero-msg">${msg}</p>
-    <div class="hero-goal">
-      <div class="hero-goal-head"><span>Progress to ${n(GOAL)}</span><span class="num">${pct(s.total, GOAL).toFixed(1)}%</span></div>
-      ${bar(pct(s.total, GOAL), 'goal', 'on-dark')}
+    <div class="dash-foot">
+      <span class="dash-today ${left ? '' : 'hit'}">${s.total >= GOAL ? 'Challenge complete' : left ? `<b class="num">${n(left)}</b> to go today` : 'Daily target hit'}</span>
+      <span class="dash-pct num">${pct(s.total, GOAL).toFixed(1)}% of ${n(GOAL)}</span>
     </div>
+    ${bar(pct(s.total, GOAL), 'goal', 'thin')}
   </section>
 
   <section class="card logger" id="logger" aria-label="Log push-ups">
     <div class="logger-head">
-      <h2>Log a set</h2>
+      <h2 class="label">Log a set</h2>
       <div class="seg" role="group" aria-label="Which day">
         <button type="button" data-action="set-day" data-day="${t}" class="${logDay === t ? 'on' : ''}" aria-pressed="${logDay === t}">Today</button>
         <button type="button" data-action="set-day" data-day="${yest}" class="${logDay === yest ? 'on' : ''}" aria-pressed="${logDay === yest}">Yesterday</button>
@@ -197,14 +201,14 @@ function renderToday() {
       ${QUICK.map((v) => `<button type="button" class="chip num ${v === state.pending ? 'on' : ''}" data-action="set-pending" data-value="${v}">${v}</button>`).join('')}
     </div>
     <button type="button" class="btn-primary btn-xl" data-action="log" id="log-btn">
-      Log <span id="log-btn-n" class="num">${n(state.pending)}</span> push-ups${logDay !== t ? ` for ${logDay === yest ? 'yesterday' : fmtShort(logDay)}` : ''}
+      Log <span id="log-btn-n" class="num">${n(state.pending)}</span> push-ups${logDay !== t ? ` · ${logDay === yest ? 'yesterday' : fmtShort(logDay)}` : ''}
     </button>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h3>${logDay === t ? "Today's sets" : `Sets on ${fmtShort(logDay)}`}</h3>
-      <span class="muted num">${n(dayTotal)} total</span>
+      <h3>${logDay === t ? 'Today’s sets' : `Sets · ${fmtShort(logDay)}`}</h3>
+      <span class="muted num">${sets.length ? `${plural(sets.length, 'set')} · ${n(dayTotal)}` : ''}</span>
     </div>
     ${sets.length
       ? `<ul class="sets">${sets.map((e) => setRow(e, true)).join('')}</ul>`
@@ -215,7 +219,7 @@ function renderToday() {
 }
 
 function setRow(e, editable) {
-  const inner = `<span class="set-reps num">${n(e.reps)}</span><span class="set-meta">push-ups</span><span class="set-time">${fmtTime(e.created_at)}</span>`;
+  const inner = `<span class="set-reps num">${n(e.reps)}</span><span class="set-time">${fmtTime(e.created_at)}</span>`;
   return editable
     ? `<li><button type="button" class="set-row" data-action="edit-entry" data-id="${e.id}" aria-label="Edit set of ${e.reps}">${inner}<span class="set-edit">Edit</span></button></li>`
     : `<li><div class="set-row">${inner}</div></li>`;
@@ -225,7 +229,7 @@ function crewStrip() {
   const others = state.players.filter((p) => p.id !== state.meId);
   if (!others.length) {
     return `<section class="card invite">
-      <div><h3>Bring your crew</h3><p class="muted">Share the link so friends can join and you can see each other's progress.</p></div>
+      <div><h3>Bring your crew</h3><p class="muted">Share the link so friends can join.</p></div>
       <button type="button" class="btn-secondary" data-action="invite">Invite</button>
     </section>`;
   }
@@ -233,10 +237,11 @@ function crewStrip() {
   const items = others.map((p) => ({ p, s: st.get(p.id) })).sort((a, b) => b.s.todayReps - a.s.todayReps);
   return `<section class="card">
     <div class="card-head"><h3>Crew today</h3><a class="link" href="#/crew">Leaderboard</a></div>
-    <div class="strip">${items
-      .map(({ p, s }) => `<a class="strip-item" href="#/player/${p.id}">
-          ${avatar(p)}<b>${esc(p.name)}</b><strong class="num">${n(s.todayReps)}</strong>${statusHTML(s)}</a>`)
-      .join('')}</div>
+    <ul class="crew-list">${items
+      .map(({ p, s }) => `<li><a class="crew-row" href="#/player/${p.id}">
+          ${avatar(p, 'sm')}<span class="crew-main"><b>${esc(p.name)}</b>${statusHTML(s)}</span>
+          <span class="crew-val num">${n(s.todayReps)}</span></a></li>`)
+      .join('')}</ul>
   </section>`;
 }
 
@@ -256,11 +261,14 @@ function renderCrew() {
   return `
   <header class="page-head"><h1>Crew</h1><p>${plural(rows.length, 'player')}. ${n(GOAL)} each by ${fmtDate(CONFIG.END)}.</p></header>
 
-  <section class="hero">
-    <div class="hero-head"><span>Crew total</span><span>${active} of ${rows.length} active today</span></div>
-    <div class="big-num num" data-count="${crewTotal}" data-key="crew">${n(crewTotal)}</div>
-    <p class="hero-msg">of ${n(crewGoal)} combined, ${n(crewToday)} today</p>
-    ${bar(pct(crewTotal, crewGoal), 'crew', 'on-dark')}
+  <section class="dash">
+    <dl class="dash-grid three">
+      <div><dt>Crew total</dt><dd class="num" data-count="${crewTotal}" data-key="crew">${n(crewTotal)}</dd></div>
+      <div><dt>Today</dt><dd class="num">${n(crewToday)}</dd></div>
+      <div><dt>Active today</dt><dd class="num">${active}<small>of ${rows.length}</small></dd></div>
+    </dl>
+    <div class="dash-foot"><span>Combined goal</span><span class="dash-pct num">${pct(crewTotal, crewGoal).toFixed(1)}% of ${n(crewGoal)}</span></div>
+    ${bar(pct(crewTotal, crewGoal), 'crew', 'thin')}
   </section>
 
   ${absent.length ? `<section class="card notice">
@@ -979,11 +987,11 @@ async function loadDemo() {
   if (store.mode !== 'local') return;
   const t = todayKey();
   const crew = [
-    ['Dylan', '#FF4F1A', 1, 0],
-    ['Sam Carter', '#2563EB', 1.25, 0],
-    ['Alex', '#16A34A', 0.9, 0],
-    ['Jordan Lee', '#CA8A04', 0.7, 4],
-    ['Riley', '#7C3AED', 1.05, 2],
+    ['Dylan', '#E0161E', 1, 0],
+    ['Sam Carter', '#3B82F6', 1.25, 0],
+    ['Alex', '#10B981', 0.9, 0],
+    ['Jordan Lee', '#F59E0B', 0.7, 4],
+    ['Riley', '#8B5CF6', 1.05, 2],
   ];
   const players = crew.map(([name, color]) => ({ id: uuid(), name, color, created_at: new Date(Date.now() - 50 * 864e5).toISOString() }));
   const entries = [];

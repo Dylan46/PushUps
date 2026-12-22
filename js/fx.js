@@ -2,7 +2,7 @@
 const canvas = document.getElementById('fx');
 const ctx = canvas.getContext('2d');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const COLORS = ['#FF4F1A', '#FF8A5C', '#FFFFFF', '#FFD2C2', '#A1A1AA'];
+const COLORS = ['#E0161E', '#FF2D35', '#E6EBF0', '#FFFFFF', '#6F7782'];
 let parts = [];
 let raf = 0;
 
