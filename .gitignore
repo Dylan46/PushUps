@@ -3,3 +3,10 @@ Thumbs.db
 .vscode/
 node_modules/
 *.log
+
+# Secrets: never commit
+pushupsDBPassword.txt
+*Password*.txt
+*.secret*
+.env
+.env.*
